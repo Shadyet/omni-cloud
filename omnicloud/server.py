@@ -36,8 +36,9 @@ def print_banner(host, port):
     print("=" * 65)
     print("   Press CTRL+C to stop the server\n")
 
+app = create_app()
+
 if __name__ == "__main__":
-    app = create_app()
     print_banner(HOST, PORT)
     try:
         app.run(host=HOST, port=PORT, debug=DEBUG, use_reloader=False)
