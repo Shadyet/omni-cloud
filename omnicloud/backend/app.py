@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 from flask import Flask, send_from_directory, jsonify
 from flask_cors import CORS
@@ -24,16 +25,30 @@ def create_app():
     app.config["SECRET_KEY"] = SECRET_KEY
     app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
 
-    # Allowed origins: local dev + production Netlify frontend
+    # Allowed origins: local dev + Vercel deployments (*.vercel.app & custom domains)
     ALLOWED_ORIGINS = [
-        "https://omnicloud1.netlify.app",
+        re.compile(r"^https://[a-zA-Z0-9-]+\.vercel\.app$"),
         "http://localhost:5000",
         "http://127.0.0.1:5000",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
         "http://localhost",
         "http://127.0.0.1",
     ]
+
+    for env_var in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+        host = os.environ.get(env_var, "").strip()
+        if host:
+            origin = host if host.startswith(("http://", "https://")) else f"https://{host}"
+            ALLOWED_ORIGINS.append(origin)
+
+    extra_origins = os.environ.get("OMNICLOUD_ALLOWED_ORIGINS", "")
+    for origin in extra_origins.split(","):
+        origin = origin.strip().rstrip("/")
+        if origin:
+            ALLOWED_ORIGINS.append(origin)
 
     # Enable CORS for all routes with explicit origin list
     CORS(

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/index.py": {
+      "includeFiles": "omnicloud/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/omnicloud/index.html"
+    },
+    {
+      "source": "/oauth_callback.html",
+      "destination": "/omnicloud/oauth_callback.html"
+    },
+    {
+      "source": "/css/(.*)",
+      "destination": "/omnicloud/css/$1"
+    },
+    {
+      "source": "/js/(.*)",
+      "destination": "/omnicloud/js/$1"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
+  ]
+}
