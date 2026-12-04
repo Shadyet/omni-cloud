@@ -87,6 +87,12 @@ def create_app():
     def serve_js(filename):
         return send_from_directory(str(frontend_dir / "js"), filename)
 
+    @app.route("/_vercel/insights/<path:filename>")
+    def vercel_insights_noop(filename):
+        # On Vercel, Edge serves /_vercel/insights/* when Analytics is enabled.
+        # Locally, return a no-op JS response so the SPA 404 fallback does not return HTML.
+        return ("// Vercel Web Analytics is active on Vercel deployments.\n", 200, {"Content-Type": "application/javascript"})
+
     @app.errorhandler(404)
     def not_found(e):
         # If API route, return JSON 404
