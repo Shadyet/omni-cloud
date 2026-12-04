@@ -40,6 +40,33 @@ class App {
   }
 
   bindGlobalEvents() {
+    // Responsive Mobile Sidebar Drawer
+    const sidebar = document.getElementById('app-sidebar');
+    const sidebarBackdrop = document.getElementById('sidebar-backdrop');
+    const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+    const sidebarCloseBtn = document.getElementById('sidebar-close-btn');
+
+    const closeSidebar = () => {
+      sidebar?.classList.remove('open');
+      sidebarBackdrop?.classList.remove('active');
+    };
+
+    const toggleSidebar = () => {
+      const willOpen = !sidebar?.classList.contains('open');
+      sidebar?.classList.toggle('open', willOpen);
+      sidebarBackdrop?.classList.toggle('active', willOpen);
+    };
+
+    mobileMenuBtn?.addEventListener('click', toggleSidebar);
+    sidebarCloseBtn?.addEventListener('click', closeSidebar);
+    sidebarBackdrop?.addEventListener('click', closeSidebar);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeSidebar();
+    });
+    window.addEventListener('resize', () => {
+      if (window.innerWidth > 1024) closeSidebar();
+    });
+
     // Navigation Tabs
     document.querySelectorAll('.nav-item').forEach(item => {
       item.addEventListener('click', () => {
@@ -56,6 +83,8 @@ class App {
           ChartEngine.renderStorageDonutChart('storage-donut-chart', storageEngine.getProviders());
           ChartEngine.renderFileTypeBreakdown('file-type-breakdown-chart', storageEngine.getFiles());
         }
+
+        closeSidebar();
       });
     });
 
