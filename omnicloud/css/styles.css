@@ -54,6 +54,14 @@
   --transition-fast: 0.15s cubic-bezier(0.4, 0, 0.2, 1);
   --transition-normal: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
   --transition-smooth: 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Bootstrap 5.3 Theme Integration */
+  --bs-body-bg: var(--bg-primary);
+  --bs-body-color: var(--text-main);
+  --bs-border-color: var(--border-color);
+  --bs-card-bg: var(--bg-card);
+  --bs-card-border-color: var(--border-color);
+  --bs-tertiary-bg: var(--bg-tertiary);
 }
 
 /* Light Theme Overrides */
@@ -76,12 +84,17 @@
   --shadow-sm: 0 2px 4px rgba(0,0,0,0.05);
   --shadow-md: 0 10px 20px rgba(0,0,0,0.08);
   --shadow-lg: 0 20px 30px rgba(0,0,0,0.12);
+
+  --bs-body-bg: var(--bg-primary);
+  --bs-body-color: var(--text-main);
+  --bs-border-color: var(--border-color);
+  --bs-card-bg: var(--bg-card);
+  --bs-card-border-color: var(--border-color);
+  --bs-tertiary-bg: var(--bg-tertiary);
 }
 
-/* Reset & Global */
-* {
-  margin: 0;
-  padding: 0;
+/* Reset & Global (preserve Bootstrap spacing utilities) */
+*, *::before, *::after {
   box-sizing: border-box;
   font-family: 'Plus Jakarta Sans', 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -91,6 +104,7 @@ body {
   background-color: var(--bg-primary);
   color: var(--text-main);
   min-height: 100vh;
+  margin: 0;
   overflow-x: hidden;
   display: flex;
   background-image: 
@@ -99,7 +113,7 @@ body {
   background-attachment: fixed;
 }
 
-button {
+button:not(.btn):not(.btn-close) {
   cursor: pointer;
   border: none;
   background: none;
@@ -336,7 +350,10 @@ a {
   font-weight: 600;
 }
 
+.progress.progress-bar-container,
 .progress-bar-container {
+  --bs-progress-height: 6px;
+  --bs-progress-bg: rgba(255, 255, 255, 0.1);
   height: 6px;
   width: 100%;
   background: rgba(255, 255, 255, 0.1);
@@ -1248,8 +1265,10 @@ a {
   color: var(--text-muted);
 }
 
-.form-input {
-  background: var(--bg-tertiary);
+.form-input,
+.form-control.form-input,
+.form-select.form-input {
+  background-color: var(--bg-tertiary);
   border: 1px solid var(--border-color);
   padding: 0.75rem 1rem;
   border-radius: var(--radius-sm);
@@ -1257,32 +1276,66 @@ a {
   font-size: 0.9rem;
 }
 
-.form-input:focus {
+.form-input:focus,
+.form-control.form-input:focus,
+.form-select.form-input:focus {
+  background-color: var(--bg-tertiary);
+  color: var(--text-main);
   border-color: var(--accent-cyan);
+  box-shadow: 0 0 0 0.2rem rgba(0, 242, 254, 0.15);
+}
+
+.modal-header {
+  border-bottom: none;
+  padding: 0;
 }
 
 .modal-footer {
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
+  border-top: none;
+  padding: 0;
 }
 
-.btn-secondary {
+.btn-secondary,
+.btn.btn-secondary {
   background: var(--bg-tertiary);
   border: 1px solid var(--border-color);
+  color: var(--text-main);
   padding: 0.65rem 1.25rem;
   border-radius: var(--radius-sm);
   font-weight: 600;
   font-size: 0.85rem;
 }
 
-.btn-primary {
+.btn-primary,
+.btn.btn-primary {
   background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+  border: none;
   color: #070c18;
   padding: 0.65rem 1.25rem;
   border-radius: var(--radius-sm);
   font-weight: 700;
   font-size: 0.85rem;
+}
+
+.card.glass-panel,
+.card.transfer-source-box,
+.card.windows-explorer-window,
+.card.sidebar-storage-widget,
+.card.modal-card {
+  --bs-card-spacer-y: 0;
+  --bs-card-spacer-x: 0;
+  color: var(--text-main);
+}
+
+.table.files-list-table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--text-main);
+  --bs-table-hover-bg: var(--bg-hover);
+  --bs-table-hover-color: var(--text-main);
+  --bs-table-border-color: var(--border-color);
 }
 
 /* Toast Notifications */
@@ -1296,6 +1349,7 @@ a {
   gap: 0.75rem;
 }
 
+.toast-container .toast,
 .toast {
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
@@ -1303,6 +1357,7 @@ a {
   border-radius: var(--radius-md);
   padding: 0.85rem 1.25rem;
   min-width: 280px;
+  color: var(--text-main);
   box-shadow: var(--shadow-md);
   display: flex;
   align-items: center;

@@ -8,8 +8,9 @@ class App {
   }
 
   async init() {
-    // Apply Theme
+    // Apply Theme (sync OmniCloud + Bootstrap 5.3 theme)
     document.documentElement.setAttribute('data-theme', this.currentTheme);
+    document.documentElement.setAttribute('data-bs-theme', this.currentTheme);
     this.updateThemeIcon();
 
     // Initialize Storage
@@ -94,6 +95,7 @@ class App {
       themeBtn.addEventListener('click', () => {
         this.currentTheme = this.currentTheme === 'dark' ? 'light' : 'dark';
         document.documentElement.setAttribute('data-theme', this.currentTheme);
+        document.documentElement.setAttribute('data-bs-theme', this.currentTheme);
         localStorage.setItem('omnicloud_theme', this.currentTheme);
         this.updateThemeIcon();
       });

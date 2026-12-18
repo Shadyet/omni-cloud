@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-bs-theme="dark">
 
 <head>
   <meta charset="UTF-8">
@@ -20,8 +20,11 @@
   <link rel="stylesheet" type="text/css" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css" />
   <script src="https://unpkg.com/@phosphor-icons/web"></script>
 
+  <!-- Bootstrap 5.3 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
   <!-- App Styles -->
-  <link rel="stylesheet" href="css/styles.css?v=4.0">
+  <link rel="stylesheet" href="css/styles.css?v=5.0">
 
   <!-- Vercel Web Analytics -->
   <script>
@@ -50,7 +53,7 @@
         </button>
       </div>
 
-      <button class="quick-upload-btn" onclick="document.getElementById('real-file-input').click()">
+      <button type="button" class="btn quick-upload-btn w-100" onclick="document.getElementById('real-file-input').click()">
         <i class="ph ph-plus-circle" style="font-size: 1.2rem;"></i>
         <span>Upload File</span>
       </button>
@@ -58,7 +61,7 @@
       <input type="file" id="real-file-input" style="display: none;" multiple />
 
       <div class="nav-section-title">Overview</div>
-      <ul class="nav-list">
+      <ul class="nav nav-pills flex-column nav-list">
         <li class="nav-item active" data-view="dashboard">
           <div class="nav-item-left">
             <i class="ph ph-squares-four"></i>
@@ -70,7 +73,7 @@
             <i class="ph ph-folder-open"></i>
             <span>All Files</span>
           </div>
-          <span class="nav-badge">Sync</span>
+          <span class="badge rounded-pill nav-badge">Sync</span>
         </li>
         <li class="nav-item" data-view="transfers">
           <div class="nav-item-left">
@@ -81,7 +84,7 @@
       </ul>
 
       <div class="nav-section-title">Management</div>
-      <ul class="nav-list">
+      <ul class="nav nav-pills flex-column nav-list">
         <li class="nav-item" data-view="accounts">
           <div class="nav-item-left">
             <i class="ph ph-cloud-check"></i>
@@ -97,13 +100,13 @@
       </ul>
 
       <!-- Sidebar Storage Widget -->
-      <div class="sidebar-storage-widget">
+      <div class="sidebar-storage-widget card">
         <div class="storage-widget-header">
           <span>Aggregate Storage</span>
           <i class="ph ph-database" style="color: var(--accent-cyan);"></i>
         </div>
-        <div class="progress-bar-container">
-          <div class="progress-bar-fill" id="sidebar-storage-fill" style="width: 0%;"></div>
+        <div class="progress progress-bar-container">
+          <div class="progress-bar progress-bar-fill" id="sidebar-storage-fill" style="width: 0%;"></div>
         </div>
         <div class="storage-widget-footer" id="sidebar-storage-text">
           Calculating storage...
@@ -181,12 +184,12 @@
                 <p class="section-subtitle">Real-time connection status and quota usage across your linked cloud
                   accounts.</p>
               </div>
-              <div class="section-header-actions">
-                <button class="btn-secondary" id="scan-drive-btn"
+              <div class="section-header-actions d-flex flex-wrap gap-2">
+                <button class="btn btn-outline-info btn-secondary" id="scan-drive-btn"
                   style="border-color: var(--accent-cyan); color: var(--accent-cyan);">
                   <i class="ph ph-hard-drive"></i> Scan Computer Drive
                 </button>
-                <button class="btn-primary" id="connect-provider-btn">
+                <button class="btn btn-primary" id="connect-provider-btn">
                   <i class="ph ph-plug"></i> Connect Account
                 </button>
               </div>
@@ -197,27 +200,31 @@
               <!-- Dynamically populated -->
             </div>
 
-            <!-- Analytics Dual Grid -->
-            <div class="analytics-grid">
-              <div class="glass-panel">
-                <div class="chart-header">
-                  <h3 class="section-title" style="font-size: 1.1rem;"><i class="ph ph-chart-donut"
-                      style="color: var(--accent-purple);"></i> Storage Distribution</h3>
-                  <span style="font-size: 0.8rem; color: var(--text-dim);">By Provider</span>
-                </div>
-                <div class="chart-body" id="storage-donut-chart">
-                  <!-- Dynamic SVG Donut -->
+            <!-- Analytics Dual Grid (Bootstrap Grid) -->
+            <div class="row g-3 g-lg-4">
+              <div class="col-12 col-xl-7">
+                <div class="card glass-panel h-100">
+                  <div class="chart-header">
+                    <h3 class="section-title mb-0" style="font-size: 1.1rem;"><i class="ph ph-chart-donut"
+                        style="color: var(--accent-purple);"></i> Storage Distribution</h3>
+                    <span style="font-size: 0.8rem; color: var(--text-dim);">By Provider</span>
+                  </div>
+                  <div class="chart-body" id="storage-donut-chart">
+                    <!-- Dynamic SVG Donut -->
+                  </div>
                 </div>
               </div>
 
-              <div class="glass-panel">
-                <div class="chart-header">
-                  <h3 class="section-title" style="font-size: 1.1rem;"><i class="ph ph-files"
-                      style="color: var(--accent-blue);"></i> File Types</h3>
-                  <span style="font-size: 0.8rem; color: var(--text-dim);">Category Breakdown</span>
-                </div>
-                <div class="chart-body" id="file-type-breakdown-chart">
-                  <!-- Dynamic Category Bars -->
+              <div class="col-12 col-xl-5">
+                <div class="card glass-panel h-100">
+                  <div class="chart-header">
+                    <h3 class="section-title mb-0" style="font-size: 1.1rem;"><i class="ph ph-files"
+                        style="color: var(--accent-blue);"></i> File Types</h3>
+                    <span style="font-size: 0.8rem; color: var(--text-dim);">Category Breakdown</span>
+                  </div>
+                  <div class="chart-body" id="file-type-breakdown-chart">
+                    <!-- Dynamic Category Bars -->
+                  </div>
                 </div>
               </div>
             </div>
@@ -226,7 +233,7 @@
 
         <!-- Panel 2: Windows 11 Style File Explorer -->
         <section class="view-panel" id="panel-explorer">
-          <div class="windows-explorer-window">
+          <div class="windows-explorer-window card shadow-lg">
 
             <!-- Windows Command Ribbon / Navigation Bar -->
             <div class="win-command-bar">
@@ -439,45 +446,53 @@
               </div>
             </div>
 
-            <div class="transfer-studio-grid">
-              <div class="transfer-source-box">
-                <h3 style="font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem;"><i
-                    class="ph ph-upload-simple" style="color: var(--accent-cyan);"></i> Transfer Pipeline Setup</h3>
+            <div class="row g-3 g-lg-4">
+              <div class="col-12 col-lg-6">
+                <div class="card transfer-source-box h-100">
+                  <h3 class="mb-2" style="font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem;"><i
+                      class="ph ph-upload-simple" style="color: var(--accent-cyan);"></i> Transfer Pipeline Setup</h3>
 
-                <div class="form-group">
-                  <label class="form-label">Select File to Migrate</label>
-                  <select class="form-input" id="transfer-file-select">
-                    <!-- Populated dynamically -->
-                  </select>
-                </div>
-
-                <div class="transfer-providers-row">
                   <div class="form-group">
-                    <label class="form-label">Source Provider</label>
-                    <select class="form-input" id="transfer-source-select">
+                    <label class="form-label">Select File to Migrate</label>
+                    <select class="form-select form-input" id="transfer-file-select">
                       <!-- Populated dynamically -->
                     </select>
                   </div>
-                  <div class="form-group">
-                    <label class="form-label">Destination Provider</label>
-                    <select class="form-input" id="transfer-dest-select">
-                      <!-- Populated dynamically -->
-                    </select>
-                  </div>
-                </div>
 
-                <div class="transfer-action-center">
-                  <button class="transfer-launch-btn" id="launch-transfer-btn">
-                    <i class="ph ph-paper-plane-right"></i> Start Cloud Migration
-                  </button>
+                  <div class="row g-3">
+                    <div class="col-12 col-sm-6">
+                      <div class="form-group">
+                        <label class="form-label">Source Provider</label>
+                        <select class="form-select form-input" id="transfer-source-select">
+                          <!-- Populated dynamically -->
+                        </select>
+                      </div>
+                    </div>
+                    <div class="col-12 col-sm-6">
+                      <div class="form-group">
+                        <label class="form-label">Destination Provider</label>
+                        <select class="form-select form-input" id="transfer-dest-select">
+                          <!-- Populated dynamically -->
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="transfer-action-center mt-auto">
+                    <button class="btn btn-lg transfer-launch-btn" id="launch-transfer-btn">
+                      <i class="ph ph-paper-plane-right"></i> Start Cloud Migration
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              <div class="glass-panel">
-                <h3 class="section-title" style="font-size: 1.1rem; margin-bottom: 1rem;"><i class="ph ph-queue"
-                    style="color: var(--accent-blue);"></i> Active & Completed Migration Queue</h3>
-                <div class="transfer-queue-list" id="transfer-queue-container">
-                  <!-- Populated dynamically -->
+              <div class="col-12 col-lg-6">
+                <div class="card glass-panel h-100">
+                  <h3 class="section-title mb-3" style="font-size: 1.1rem;"><i class="ph ph-queue"
+                      style="color: var(--accent-blue);"></i> Active &amp; Completed Migration Queue</h3>
+                  <div class="transfer-queue-list" id="transfer-queue-container">
+                    <!-- Populated dynamically -->
+                  </div>
                 </div>
               </div>
             </div>
@@ -494,15 +509,14 @@
                   Accounts Center</h1>
                 <p class="section-subtitle">Manage OAuth API tokens, access credentials, and cloud storage quotas.</p>
               </div>
-              <button class="btn-primary"
-                onclick="document.getElementById('add-provider-modal').classList.add('active');"
-                style="display: flex; align-items: center; gap: 0.5rem;">
+              <button class="btn btn-primary d-flex align-items-center gap-2"
+                onclick="document.getElementById('add-provider-modal').classList.add('active');">
                 <i class="ph ph-plus-circle"></i> Connect Cloud Account
               </button>
             </div>
 
-            <div class="glass-panel table-responsive">
-              <table class="files-list-table">
+            <div class="card glass-panel table-responsive">
+              <table class="table table-hover align-middle mb-0 files-list-table">
                 <thead>
                   <tr>
                     <th>Provider Name</th>
@@ -533,37 +547,41 @@
               </div>
             </div>
 
-            <div class="analytics-grid">
-              <div class="glass-panel" style="display: flex; flex-direction: column; gap: 1rem;">
-                <h3 style="font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem;"><i
-                    class="ph ph-lock-key" style="color: var(--accent-cyan);"></i> Encryption Health Status</h3>
-                <p style="font-size: 0.88rem; color: var(--text-muted);">
-                  All sensitive files stored in your <strong>MEGA Encrypted</strong> and <strong>AWS S3</strong>
-                  accounts are protected using client-side AES-256 encryption before upload.
-                </p>
-                <div
-                  style="background: rgba(16, 185, 129, 0.1); border: 1px solid var(--accent-emerald); padding: 1rem; border-radius: var(--radius-md); display: flex; align-items: center; gap: 1rem;">
-                  <i class="ph ph-shield-check" style="font-size: 2rem; color: var(--accent-emerald);"></i>
-                  <div>
-                    <h4 style="font-size: 0.95rem; color: var(--text-main);">Zero-Knowledge Standard Active</h4>
-                    <p style="font-size: 0.8rem; color: var(--text-dim);">Keys are kept exclusively on your local
-                      device.</p>
+            <div class="row g-3 g-lg-4">
+              <div class="col-12 col-lg-6">
+                <div class="card glass-panel h-100 d-flex flex-column gap-3">
+                  <h3 class="mb-0" style="font-size: 1.1rem; display: flex; align-items: center; gap: 0.5rem;"><i
+                      class="ph ph-lock-key" style="color: var(--accent-cyan);"></i> Encryption Health Status</h3>
+                  <p class="mb-0" style="font-size: 0.88rem; color: var(--text-muted);">
+                    All sensitive files stored in your <strong>MEGA Encrypted</strong> and <strong>AWS S3</strong>
+                    accounts are protected using client-side AES-256 encryption before upload.
+                  </p>
+                  <div class="alert alert-success d-flex align-items-center gap-3 mb-0"
+                    style="background: rgba(16, 185, 129, 0.1); border-color: var(--accent-emerald); color: var(--text-main);">
+                    <i class="ph ph-shield-check" style="font-size: 2rem; color: var(--accent-emerald);"></i>
+                    <div>
+                      <h4 class="mb-1" style="font-size: 0.95rem; color: var(--text-main);">Zero-Knowledge Standard Active</h4>
+                      <p class="mb-0" style="font-size: 0.8rem; color: var(--text-dim);">Keys are kept exclusively on your local
+                        device.</p>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div class="glass-panel">
-                <h3 style="font-size: 1.1rem; margin-bottom: 1rem;"><i class="ph ph-notebook"
-                    style="color: var(--accent-amber);"></i> Access Audit Log</h3>
-                <ul
-                  style="list-style: none; font-size: 0.8rem; display: flex; flex-direction: column; gap: 0.6rem; color: var(--text-muted);">
-                  <li><i class="ph ph-check" style="color: var(--accent-emerald);"></i> Encrypted vault unlocked via
-                    WebCrypto API</li>
-                  <li><i class="ph ph-check" style="color: var(--accent-emerald);"></i> Transferred file to AWS S3
-                    bucket with SSL</li>
-                  <li><i class="ph ph-check" style="color: var(--accent-emerald);"></i> Public link generated with 24h
-                    expiration</li>
-                </ul>
+              <div class="col-12 col-lg-6">
+                <div class="card glass-panel h-100">
+                  <h3 class="section-title mb-3" style="font-size: 1.1rem;"><i class="ph ph-notebook"
+                      style="color: var(--accent-amber);"></i> Access Audit Log</h3>
+                  <ul class="list-unstyled mb-0 d-flex flex-column gap-2"
+                    style="font-size: 0.8rem; color: var(--text-muted);">
+                    <li><i class="ph ph-check" style="color: var(--accent-emerald);"></i> Encrypted vault unlocked via
+                      WebCrypto API</li>
+                    <li><i class="ph ph-check" style="color: var(--accent-emerald);"></i> Transferred file to AWS S3
+                      bucket with SSL</li>
+                    <li><i class="ph ph-check" style="color: var(--accent-emerald);"></i> Public link generated with 24h
+                      expiration</li>
+                  </ul>
+                </div>
               </div>
             </div>
           </div>
@@ -592,7 +610,7 @@
         <!-- Dynamic Preview Content -->
       </div>
       <div class="modal-footer">
-        <button class="btn-secondary modal-cancel">Close</button>
+        <button class="btn btn-secondary modal-cancel">Close</button>
       </div>
     </div>
   </div>
@@ -613,7 +631,7 @@
           <!-- Provider selector -->
           <div class="form-group">
             <label class="form-label">Select Cloud Service</label>
-            <select class="form-input" id="provider-type-select"
+            <select class="form-select form-input" id="provider-type-select"
               style="padding: 0.85rem 1rem; font-size: 0.95rem; font-weight: 500;">
               <option value="gdrive">🟦 Google Drive (15 GB Cloud)</option>
               <option value="dropbox">📦 Dropbox (2 GB Storage)</option>
@@ -626,14 +644,14 @@
           <!-- Account label -->
           <div class="form-group">
             <label class="form-label">Account Label</label>
-            <input type="text" class="form-input" id="provider-name-input" value="Google Drive (My Account)"
+            <input type="text" class="form-control form-input" id="provider-name-input" value="Google Drive (My Account)"
               placeholder="Account Name" />
           </div>
 
           <!-- Account Email / Identifier -->
           <div class="form-group">
             <label class="form-label">Account Identifier / Email</label>
-            <input type="text" class="form-input" id="provider-user-input"
+            <input type="text" class="form-control form-input" id="provider-user-input"
               placeholder="e.g. user@gmail.com, myaccount@outlook.com, bucket-name" />
           </div>
 
@@ -703,8 +721,8 @@
         </div>
 
         <div class="modal-footer" style="padding-top: 0.5rem;">
-          <button type="button" class="btn-secondary modal-cancel">Cancel</button>
-          <button type="submit" class="btn-primary" id="connect-submit-btn"
+          <button type="button" class="btn btn-secondary modal-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="connect-submit-btn"
             style="padding: 0.85rem 1.5rem; font-size: 0.95rem; background: var(--accent-cyan); border-color: var(--accent-cyan); color: #000; font-weight: 700;">
             <i class="ph ph-plug"></i> <span id="connect-submit-label">Connect &amp; Import Files</span>
           </button>
@@ -756,7 +774,7 @@
             <i class="ph ph-code" style="color:var(--accent-cyan);"></i>
             Paste Firebase Config (JSON or SDK snippet)
           </label>
-          <textarea class="form-input" id="firebase-config-input" rows="7" placeholder='Paste the firebaseConfig object here, e.g.:
+          <textarea class="form-control form-input" id="firebase-config-input" rows="7" placeholder='Paste the firebaseConfig object here, e.g.:
 {
   "apiKey": "AIzaSy...",
   "authDomain": "your-app.firebaseapp.com",
@@ -771,8 +789,8 @@
 
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn-secondary modal-cancel">Cancel</button>
-        <button type="button" class="btn-primary" id="save-firebase-config-btn">
+        <button type="button" class="btn btn-secondary modal-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="save-firebase-config-btn">
           <i class="ph ph-floppy-disk"></i> Save & Activate
         </button>
       </div>
@@ -791,11 +809,11 @@
         <p style="font-size: 0.85rem; color: var(--text-muted);">Anyone with this encrypted link can view and download
           this file.</p>
         <div class="form-group">
-          <input type="text" class="form-input" id="share-url-input" readonly />
+          <input type="text" class="form-control form-input" id="share-url-input" readonly />
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn-primary" id="copy-share-url-btn"><i class="ph ph-copy"></i> Copy Link</button>
+        <button class="btn btn-primary" id="copy-share-url-btn"><i class="ph ph-copy"></i> Copy Link</button>
       </div>
     </div>
   </div>
@@ -820,10 +838,10 @@
         <div id="oauth-step-1">
           <div class="form-group" style="text-align: left; margin-bottom: 1rem;">
             <label class="form-label">Email or Phone</label>
-            <input type="email" class="form-input" id="oauth-email-input" placeholder="user.drive@gmail.com"
+            <input type="email" class="form-control form-input" id="oauth-email-input" placeholder="user.drive@gmail.com"
               style="padding: 0.85rem 1rem; font-size: 0.95rem;" />
           </div>
-          <button type="button" class="btn-primary" id="oauth-next-btn"
+          <button type="button" class="btn btn-primary" id="oauth-next-btn"
             style="width: 100%; padding: 0.85rem; font-size: 0.95rem; background: #4285f4; border-color: #4285f4;">
             Next <i class="ph ph-arrow-right"></i>
           </button>
@@ -845,10 +863,10 @@
           </div>
           <div class="form-group" style="text-align: left; margin-bottom: 1.25rem;">
             <label class="form-label">Enter your password</label>
-            <input type="password" class="form-input" id="oauth-password-input" placeholder="Password"
+            <input type="password" class="form-control form-input" id="oauth-password-input" placeholder="Password"
               style="padding: 0.85rem 1rem;" />
           </div>
-          <button type="button" class="btn-primary" id="oauth-login-btn"
+          <button type="button" class="btn btn-primary" id="oauth-login-btn"
             style="width: 100%; padding: 0.85rem; font-size: 0.95rem; background: #4285f4; border-color: #4285f4;">
             Sign In <i class="ph ph-sign-in"></i>
           </button>
@@ -875,8 +893,8 @@
           </div>
 
           <div style="display: flex; gap: 0.75rem;">
-            <button type="button" class="btn-secondary modal-cancel" style="flex: 1; padding: 0.75rem;">Cancel</button>
-            <button type="button" class="btn-primary" id="oauth-allow-btn"
+            <button type="button" class="btn btn-secondary modal-cancel" style="flex: 1; padding: 0.75rem;">Cancel</button>
+            <button type="button" class="btn btn-primary" id="oauth-allow-btn"
               style="flex: 1; background: var(--accent-emerald); border-color: var(--accent-emerald); color: #fff; font-weight: 600; padding: 0.75rem;">
               <i class="ph ph-check"></i> Allow &amp; Connect
             </button>
@@ -909,11 +927,11 @@
         <div id="auth-panel-signin">
           <div class="form-group">
             <label class="form-label">Email Address</label>
-            <input type="email" class="form-input" id="signin-email" placeholder="your@email.com" />
+            <input type="email" class="form-control form-input" id="signin-email" placeholder="your@email.com" />
           </div>
           <div class="form-group">
             <label class="form-label">Password</label>
-            <input type="password" class="form-input" id="signin-password" placeholder="Your password" />
+            <input type="password" class="form-control form-input" id="signin-password" placeholder="Your password" />
           </div>
           <div class="auth-hint" id="signin-error"
             style="display:none; color:var(--accent-pink); font-size:0.8rem; margin-bottom:0.5rem;"></div>
@@ -923,15 +941,15 @@
         <div id="auth-panel-signup" style="display:none;">
           <div class="form-group">
             <label class="form-label">Full Name</label>
-            <input type="text" class="form-input" id="signup-name" placeholder="John Doe" />
+            <input type="text" class="form-control form-input" id="signup-name" placeholder="John Doe" />
           </div>
           <div class="form-group">
             <label class="form-label">Email Address</label>
-            <input type="email" class="form-input" id="signup-email" placeholder="your@email.com" />
+            <input type="email" class="form-control form-input" id="signup-email" placeholder="your@email.com" />
           </div>
           <div class="form-group">
             <label class="form-label">Password</label>
-            <input type="password" class="form-input" id="signup-password" placeholder="Min 6 characters" />
+            <input type="password" class="form-control form-input" id="signup-password" placeholder="Min 6 characters" />
           </div>
           <div class="auth-hint" id="signup-error"
             style="display:none; color:var(--accent-pink); font-size:0.8rem; margin-bottom:0.5rem;"></div>
@@ -939,11 +957,16 @@
 
       </div>
       <div class="modal-footer">
-        <button class="btn-secondary modal-cancel">Cancel</button>
-        <button class="btn-primary" id="auth-submit-btn">
+        <button class="btn btn-secondary modal-cancel">Cancel</button>
+        <button class="btn btn-primary" id="auth-submit-btn">
           <i class="ph ph-sign-in"></i> <span id="auth-submit-label">Sign In</span>
-          <!-- Modal: Windows File Properties Dialog (Alt+Enter) -->
-          <div class="modal-overlay" id="win-properties-modal" style="z-index: 1100;">
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Windows File Properties Dialog (Alt+Enter) -->
+  <div class="modal-overlay" id="win-properties-modal" style="z-index: 1100;">
             <div class="modal-card" style="max-width: 440px; padding: 0; overflow: hidden;">
               <div class="modal-header"
                 style="background: var(--bg-tertiary); padding: 1rem 1.25rem; border-bottom: 1px solid var(--border-color);">
@@ -1037,8 +1060,8 @@
               </div>
 
               <div class="modal-footer" style="background: var(--bg-tertiary); padding: 0.75rem 1.25rem;">
-                <button type="button" class="btn-secondary modal-cancel" style="padding: 0.45rem 1rem;">Cancel</button>
-                <button type="button" class="btn-primary" id="prop-save-btn"
+                <button type="button" class="btn btn-secondary modal-cancel" style="padding: 0.45rem 1rem;">Cancel</button>
+                <button type="button" class="btn btn-primary" id="prop-save-btn"
                   style="padding: 0.45rem 1.2rem;">OK</button>
               </div>
             </div>
@@ -1056,13 +1079,13 @@
               <div class="modal-body">
                 <div class="form-group">
                   <label class="form-label">Folder Name</label>
-                  <input type="text" class="form-input" id="win-new-folder-name" value="New folder"
+                  <input type="text" class="form-control form-input" id="win-new-folder-name" value="New folder"
                     placeholder="Folder name" />
                 </div>
               </div>
               <div class="modal-footer">
-                <button type="button" class="btn-secondary modal-cancel">Cancel</button>
-                <button type="button" class="btn-primary" id="win-create-folder-submit-btn"><i class="ph ph-check"></i>
+                <button type="button" class="btn btn-secondary modal-cancel">Cancel</button>
+                <button type="button" class="btn btn-primary" id="win-create-folder-submit-btn"><i class="ph ph-check"></i>
                   Create</button>
               </div>
             </div>
@@ -1130,11 +1153,11 @@
                 </div>
               </div>
               <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center;">
-                <button type="button" class="btn-secondary" id="backend-test-ping-btn"
+                <button type="button" class="btn btn-secondary" id="backend-test-ping-btn"
                   style="display: flex; align-items: center; gap: 0.4rem;">
                   <i class="ph ph-arrows-clockwise"></i> Ping Backend
                 </button>
-                <button type="button" class="btn-primary modal-close" style="padding: 0.45rem 1.4rem;">Close</button>
+                <button type="button" class="btn btn-primary modal-close" style="padding: 0.45rem 1.4rem;">Close</button>
               </div>
             </div>
           </div>
@@ -1143,6 +1166,7 @@
           <div class="toast-container" id="toast-container"></div>
 
           <!-- Scripts -->
+          <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
           <script src="https://accounts.google.com/gsi/client" async defer></script>
           <script src="js/mockData.js"></script>
           <script src="js/api.js"></script>
