@@ -1,12 +1,38 @@
 /* ==========================================================================
-   OmniCloud - Persistence & Hybrid Storage Engine
-   Synchronizes between Python Backend (SQLite / Disk) and LocalStorage / IndexedDB
+   OmniCloud - Client Persistence Engine (LocalStorage + IndexedDB)
    ========================================================================== */
 
-// Swap HTML-significant characters for look-alikes so stored names can't inject markup.
-const safeText = (key, value) => typeof value === 'string'
-  ? value.replace(/[<>"'`]/g, c => ({ '<': '‹', '>': '›', '"': '”', "'": '’', '`': '‘' }[c]))
-  : value;
+window.escapeHtml = function escapeHtml(value) {
+  if (value === null || value === undefined) return '';
+  return String(value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  }[ch]));
+};
+
+window.sanitizeUrl = function sanitizeUrl(url) {
+  if (typeof url !== 'string' || !url.trim()) return '';
+  const trimmed = url.trim();
+  if (/^(https?:|blob:|data:image\/)/i.test(trimmed)) return trimmed;
+  return '';
+};
+
+window.sanitizeColor = function sanitizeColor(color, fallback = 'var(--accent)') {
+  if (typeof color !== 'string') return fallback;
+  const trimmed = color.trim();
+  if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(trimmed)) return trimmed;
+  if (/^var\(--[a-zA-Z0-9-]+\)$/.test(trimmed)) return trimmed;
+  return fallback;
+};
+
+window.sanitizeIconClass = function sanitizeIconClass(icon, fallback = 'ph-cloud') {
+  if (typeof icon !== 'string') return fallback;
+  const cleaned = icon.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  return cleaned || fallback;
+};
 
 class StorageManager {
   constructor() {
@@ -17,7 +43,6 @@ class StorageManager {
     this.dbName = 'OmniCloudDB';
     this.dbVersion = 1;
     this.db = null;
-    this.isBackendConnected = false;
   }
 
   async init() {
@@ -32,72 +57,16 @@ class StorageManager {
     }
 
     await this.initIndexedDB();
-
-    // Connect to Python Backend API if available
-    if (typeof api !== 'undefined') {
-      try {
-        const isOnline = await api.init();
-        this.isBackendConnected = isOnline;
-        if (isOnline) {
-          await this.syncWithBackend();
-        }
-      } catch (e) {
-        console.warn('Backend sync initialization skipped:', e);
-      }
-    }
-  }
-
-  async syncWithBackend() {
-    try {
-      // 1. Providers Sync: Reconcile backend and local providers
-      const backendProviders = (await api.getProviders()) || [];
-      const localProviders = this.getProviders() || [];
-
-      const providerMap = new Map();
-      backendProviders.forEach(p => providerMap.set(p.id, p));
-
-      const missingOnBackend = [];
-      for (const lp of localProviders) {
-        if (!providerMap.has(lp.id)) {
-          providerMap.set(lp.id, lp);
-          missingOnBackend.push(lp);
-        }
-      }
-
-      if (missingOnBackend.length > 0) {
-        await api.syncProviders(missingOnBackend);
-      }
-
-      this.saveProviders(Array.from(providerMap.values()));
-
-      // 2. Files Sync
-      const backendFiles = await api.getFiles();
-      const localFiles = this.getFiles();
-
-      if (backendFiles && backendFiles.length > 0) {
-        this.saveFiles(backendFiles);
-      } else if (localFiles.length > 0) {
-        await api.syncFiles(localFiles);
-      }
-
-      // 3. Transfers Sync
-      const backendTransfers = await api.getTransfers();
-      if (backendTransfers && backendTransfers.length > 0) {
-        this.saveTransfers(backendTransfers);
-      }
-
-      console.log('✅ OmniCloud successfully synced with Python Backend');
-    } catch (e) {
-      console.warn('Backend sync error:', e);
-    }
   }
 
   clearAllData() {
     localStorage.setItem(this.STORAGE_KEY_FILES, JSON.stringify([]));
     localStorage.setItem(this.STORAGE_KEY_TRANSFERS, JSON.stringify([]));
     if (this.db) {
-      const tx = this.db.transaction('fileBlobs', 'readwrite');
-      tx.objectStore('fileBlobs').clear();
+      try {
+        const tx = this.db.transaction('fileBlobs', 'readwrite');
+        tx.objectStore('fileBlobs').clear();
+      } catch (e) {}
     }
   }
 
@@ -115,8 +84,7 @@ class StorageManager {
           this.db = event.target.result;
           resolve();
         };
-        request.onerror = (event) => {
-          console.warn('IndexedDB failed to open, falling back to LocalStorage', event);
+        request.onerror = () => {
           resolve();
         };
       } catch (e) {
@@ -128,7 +96,11 @@ class StorageManager {
   // --- Providers ---
 
   getProviders() {
-    return JSON.parse(localStorage.getItem(this.STORAGE_KEY_PROVIDERS) || '[]', safeText);
+    try {
+      return JSON.parse(localStorage.getItem(this.STORAGE_KEY_PROVIDERS) || '[]');
+    } catch {
+      return [];
+    }
   }
 
   saveProviders(providers) {
@@ -144,39 +116,22 @@ class StorageManager {
       providers.push(newProvider);
     }
     this.saveProviders(providers);
-
-    if (typeof api !== 'undefined' && api.isOnline) {
-      try {
-        const saved = await api.addProvider(newProvider);
-        if (saved) {
-          const list = this.getProviders();
-          const idx = list.findIndex(p => p.id === newProvider.id);
-          if (idx >= 0) {
-            list[idx] = { ...list[idx], ...saved };
-            this.saveProviders(list);
-          }
-        }
-      } catch (err) {
-        console.warn('API addProvider failed:', err);
-      }
-    }
   }
 
   async deleteProvider(providerId) {
-    let providers = this.getProviders();
-    providers = providers.filter(p => p.id !== providerId);
+    const providers = this.getProviders().filter(p => p.id !== providerId);
     this.saveProviders(providers);
 
-    let files = this.getFiles();
-    files = files.filter(f => f.providerId !== providerId);
-    this.saveFiles(files);
+    const allFiles = this.getFiles();
+    const removedIds = allFiles.filter(f => f.providerId === providerId).map(f => f.id);
+    this.saveFiles(allFiles.filter(f => f.providerId !== providerId));
 
-    if (typeof api !== 'undefined' && api.isOnline) {
+    if (this.db && removedIds.length) {
       try {
-        await api.deleteProvider(providerId);
-      } catch (err) {
-        console.warn('API deleteProvider failed:', err);
-      }
+        const tx = this.db.transaction('fileBlobs', 'readwrite');
+        const store = tx.objectStore('fileBlobs');
+        removedIds.forEach(id => store.delete(id));
+      } catch (e) {}
     }
   }
 
@@ -187,20 +142,17 @@ class StorageManager {
       target.status = status;
       target.lastSync = new Date().toISOString();
       this.saveProviders(providers);
-      if (typeof api !== 'undefined' && api.isOnline) {
-        try {
-          await api.addProvider(target);
-        } catch (err) {
-          console.warn('API updateProvider failed:', err);
-        }
-      }
     }
   }
 
   // --- Files ---
 
   getFiles() {
-    return JSON.parse(localStorage.getItem(this.STORAGE_KEY_FILES) || '[]', safeText);
+    try {
+      return JSON.parse(localStorage.getItem(this.STORAGE_KEY_FILES) || '[]');
+    } catch {
+      return [];
+    }
   }
 
   saveFiles(files) {
@@ -209,7 +161,6 @@ class StorageManager {
 
   addFile(fileMetaData, fileBlob = null) {
     const files = this.getFiles();
-    // Prevent duplicate entries
     const existingIndex = files.findIndex(f => f.id === fileMetaData.id);
     if (existingIndex >= 0) {
       files[existingIndex] = fileMetaData;
@@ -221,34 +172,35 @@ class StorageManager {
     if (fileBlob && this.db) {
       try {
         const tx = this.db.transaction('fileBlobs', 'readwrite');
-        const store = tx.objectStore('fileBlobs');
-        store.put({ id: fileMetaData.id, blob: fileBlob });
+        tx.objectStore('fileBlobs').put({ id: fileMetaData.id, blob: fileBlob });
       } catch (e) {}
-    }
-
-    // Sync to Python backend if it was created locally without multipart upload
-    if (typeof api !== 'undefined' && api.isOnline && !fileMetaData._fromBackend) {
-      if (!fileBlob) {
-        api.syncFiles([fileMetaData]).catch(err => console.warn('API syncFile failed:', err));
-      }
     }
   }
 
   deleteFile(fileId) {
-    let files = this.getFiles();
-    files = files.filter(f => f.id !== fileId);
-    this.saveFiles(files);
+    const files = this.getFiles();
+    const target = files.find(f => f.id === fileId);
+    const idsToDelete = new Set([fileId]);
+
+    if (target && target.type === 'folder') {
+      const parentPath = (target.path || '/').endsWith('/') ? (target.path || '/') : (target.path + '/');
+      const folderPrefix = `${parentPath}${target.name}/`;
+      files.forEach(f => {
+        const fPath = (f.path || '/').endsWith('/') ? (f.path || '/') : (f.path + '/');
+        if (f.providerId === target.providerId && fPath.startsWith(folderPrefix)) {
+          idsToDelete.add(f.id);
+        }
+      });
+    }
+
+    this.saveFiles(files.filter(f => !idsToDelete.has(f.id)));
 
     if (this.db) {
       try {
         const tx = this.db.transaction('fileBlobs', 'readwrite');
         const store = tx.objectStore('fileBlobs');
-        store.delete(fileId);
+        idsToDelete.forEach(id => store.delete(id));
       } catch (e) {}
-    }
-
-    if (typeof api !== 'undefined' && api.isOnline) {
-      api.deleteFile(fileId).catch(err => console.warn('API deleteFile failed:', err));
     }
   }
 
@@ -259,17 +211,31 @@ class StorageManager {
       Object.assign(target, updates);
       target.lastModified = new Date().toISOString();
       this.saveFiles(files);
-
-      if (typeof api !== 'undefined' && api.isOnline) {
-        api.updateFile(fileId, updates).catch(err => console.warn('API updateFile failed:', err));
-      }
       return target;
     }
     return null;
   }
 
   renameFile(fileId, newName) {
-    return this.updateFile(fileId, { name: newName });
+    const files = this.getFiles();
+    const target = files.find(f => f.id === fileId);
+    if (!target) return null;
+
+    if (target.type === 'folder' && newName !== target.name) {
+      const parentPath = (target.path || '/').endsWith('/') ? (target.path || '/') : (target.path + '/');
+      const oldPrefix = `${parentPath}${target.name}/`;
+      const newPrefix = `${parentPath}${newName}/`;
+      files.forEach(f => {
+        if (f.id !== target.id && f.providerId === target.providerId && typeof f.path === 'string' && f.path.startsWith(oldPrefix)) {
+          f.path = newPrefix + f.path.slice(oldPrefix.length);
+        }
+      });
+    }
+
+    target.name = newName;
+    target.lastModified = new Date().toISOString();
+    this.saveFiles(files);
+    return target;
   }
 
   moveFiles(fileIds, targetPath, targetProviderId = null) {
@@ -283,10 +249,6 @@ class StorageManager {
       }
     });
     this.saveFiles(files);
-
-    if (typeof api !== 'undefined' && api.isOnline) {
-      api.batchMove(fileIds, targetPath, targetProviderId).catch(err => console.warn('API batchMove failed:', err));
-    }
   }
 
   createFolder(folderName, currentPath = '/', providerId = 'local_disk') {
@@ -305,21 +267,6 @@ class StorageManager {
       previewUrl: null
     };
     this.addFile(newFolder);
-
-    if (typeof api !== 'undefined' && api.isOnline) {
-      api.createFolder(folderName, currentPath, providerId).then(serverFolder => {
-        if (serverFolder && serverFolder.id) {
-          // Update local folder with server ID
-          let fList = this.getFiles();
-          const idx = fList.findIndex(f => f.id === newFolder.id);
-          if (idx >= 0) {
-            fList[idx] = serverFolder;
-            this.saveFiles(fList);
-          }
-        }
-      }).catch(err => console.warn('API createFolder failed:', err));
-    }
-
     return newFolder;
   }
 
@@ -329,10 +276,6 @@ class StorageManager {
     if (target) {
       target.starred = !target.starred;
       this.saveFiles(files);
-
-      if (typeof api !== 'undefined' && api.isOnline) {
-        api.updateFile(fileId, { starred: target.starred }).catch(err => console.warn('API toggleStar failed:', err));
-      }
     }
   }
 
@@ -341,8 +284,7 @@ class StorageManager {
       if (!this.db) return resolve(null);
       try {
         const tx = this.db.transaction('fileBlobs', 'readonly');
-        const store = tx.objectStore('fileBlobs');
-        const request = store.get(fileId);
+        const request = tx.objectStore('fileBlobs').get(fileId);
         request.onsuccess = () => resolve(request.result ? request.result.blob : null);
         request.onerror = () => resolve(null);
       } catch (e) {
@@ -354,7 +296,11 @@ class StorageManager {
   // --- Transfers ---
 
   getTransfers() {
-    return JSON.parse(localStorage.getItem(this.STORAGE_KEY_TRANSFERS) || '[]', safeText);
+    try {
+      return JSON.parse(localStorage.getItem(this.STORAGE_KEY_TRANSFERS) || '[]');
+    } catch {
+      return [];
+    }
   }
 
   saveTransfers(transfers) {

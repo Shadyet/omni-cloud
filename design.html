@@ -1,0 +1,1895 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="board" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OmniCloud — Clean Multi-Drive Demo UI Design</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* =====================================================================
+       OmniCloud UI Design System
+       Calm, flat surfaces — Inter font, 8–16px radii, 1px borders, NO gradients
+       ===================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      background-color: #E9EEF5;
+      color: #172033;
+      line-height: 1.5;
+    }
+
+    /* Exact Light & Dark Theme Tokens */
+    .oc-theme-light {
+      --oc-bg: #F4F6FA;
+      --oc-card: #FFFFFF;
+      --oc-text: #172033;
+      --oc-muted: #566175;
+      --oc-accent: #1D4ED8;
+      --oc-accent-fg: #FFFFFF;
+      --oc-accent-soft: #E8EFFD;
+      --oc-accent-soft-text: #1D4ED8;
+      --oc-border: #DCE3EE;
+      --oc-surface-subtle: #EDF1F7;
+      --oc-track: #E2E8F0;
+      --oc-badge-bg: #EDF1F7;
+      --oc-badge-text: #3B475C;
+      --oc-row-hover: #F8FAFC;
+    }
+
+    .oc-theme-dark {
+      --oc-bg: #0F172A;
+      --oc-card: #17213A;
+      --oc-text: #E8EDF7;
+      --oc-muted: #A7B4CC;
+      --oc-accent: #5EEAD4;
+      --oc-accent-fg: #0F172A;
+      --oc-accent-soft: #1B3347;
+      --oc-accent-soft-text: #5EEAD4;
+      --oc-border: #273554;
+      --oc-surface-subtle: #1D2A48;
+      --oc-track: #263554;
+      --oc-badge-bg: #1E2C4A;
+      --oc-badge-text: #C7D4EA;
+      --oc-row-hover: #1C2947;
+    }
+
+    /* Focus rings for keyboard accessibility */
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 2px solid var(--oc-accent, #1D4ED8);
+      outline-offset: 2px;
+    }
+
+    /* =====================================================================
+       Board Chrome (Presenter Toolbar when viewing all 6 screens)
+       ===================================================================== */
+    .board-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background-color: #FFFFFF;
+      border-bottom: 1px solid #DCE3EE;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    html[data-mode="live"] .board-toolbar {
+      display: none;
+    }
+
+    .board-toolbar-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .board-toolbar h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: #172033;
+      letter-spacing: -0.01em;
+    }
+
+    .board-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid #DCE3EE;
+      background-color: #F4F6FA;
+      color: #566175;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .board-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .board-btn {
+      min-height: 44px;
+      padding: 0 16px;
+      border-radius: 10px;
+      border: 1px solid #DCE3EE;
+      background-color: #FFFFFF;
+      color: #172033;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .board-btn:hover {
+      background-color: #F4F6FA;
+    }
+
+    .board-btn.active {
+      background-color: #1D4ED8;
+      border-color: #1D4ED8;
+      color: #FFFFFF;
+    }
+
+    .board-canvas {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 44px;
+    }
+
+    html[data-mode="live"] .board-canvas {
+      display: none;
+    }
+
+    .board-section {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .board-section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .board-section-head h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      color: #172033;
+    }
+
+    .board-section-head span {
+      font-size: 13px;
+      color: #566175;
+      font-weight: 500;
+    }
+
+    .board-pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 1120px) {
+      .board-pair {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .board-pair.phone-pair {
+      grid-template-columns: repeat(auto-fit, minmax(390px, 430px));
+      justify-content: start;
+    }
+
+    @media (max-width: 440px) {
+      .board-pair.phone-pair {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .artboard-card {
+      background-color: #FFFFFF;
+      border: 1px solid #DCE3EE;
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .artboard-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .artboard-label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #172033;
+    }
+
+    .artboard-dims {
+      font-size: 12px;
+      font-weight: 600;
+      color: #566175;
+      background-color: #F4F6FA;
+      border: 1px solid #DCE3EE;
+      border-radius: 8px;
+      padding: 4px 10px;
+    }
+
+    .artboard-viewport {
+      width: 100%;
+      overflow: hidden;
+      border-radius: 12px;
+      border: 1px solid #CBD5E1;
+      background-color: #E2E8F0;
+      position: relative;
+    }
+
+    .artboard-scale-box {
+      transform-origin: top left;
+    }
+
+    /* Exact pixel artboard sizes */
+    .screen-frame {
+      background-color: var(--oc-bg);
+      color: var(--oc-text);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .screen-frame.size-desktop {
+      width: 1280px;
+      height: 820px;
+    }
+
+    .screen-frame.size-tablet {
+      width: 820px;
+      height: 1180px;
+    }
+
+    .screen-frame.size-phone {
+      width: 390px;
+      height: 844px;
+    }
+
+    /* =====================================================================
+       Shared OmniCloud UI Components (Used in all 6 screens + Live mode)
+       ===================================================================== */
+    .oc-btn {
+      min-height: 44px;
+      padding: 0 18px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .oc-btn-primary {
+      background-color: var(--oc-accent);
+      color: var(--oc-accent-fg);
+      border-color: var(--oc-accent);
+    }
+
+    .oc-btn-secondary {
+      background-color: var(--oc-card);
+      color: var(--oc-text);
+      border-color: var(--oc-border);
+    }
+
+    .oc-btn-secondary:hover {
+      background-color: var(--oc-surface-subtle);
+    }
+
+    .oc-btn-icon {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--oc-border);
+      background-color: var(--oc-card);
+      color: var(--oc-text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .oc-btn-icon:hover {
+      background-color: var(--oc-surface-subtle);
+    }
+
+    .oc-demo-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 8px;
+      background-color: var(--oc-badge-bg);
+      border: 1px solid var(--oc-border);
+      color: var(--oc-badge-text);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .oc-search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+    }
+
+    .oc-search-icon {
+      position: absolute;
+      left: 14px;
+      color: var(--oc-muted);
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+    }
+
+    .oc-search-input {
+      width: 100%;
+      min-height: 44px;
+      padding: 10px 14px 10px 42px;
+      border-radius: 10px;
+      border: 1px solid var(--oc-border);
+      background-color: var(--oc-card);
+      color: var(--oc-text);
+      font-family: inherit;
+      font-size: 14px;
+    }
+
+    .oc-search-input::placeholder {
+      color: var(--oc-muted);
+    }
+
+    .oc-card {
+      background-color: var(--oc-card);
+      border: 1px solid var(--oc-border);
+      border-radius: 14px;
+    }
+
+    /* Drive Storage Cards */
+    .oc-drives-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .oc-drive-card {
+      background-color: var(--oc-card);
+      border: 1px solid var(--oc-border);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .oc-drive-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .oc-drive-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .oc-drive-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--oc-border);
+      background-color: var(--oc-surface-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      color: var(--oc-accent);
+    }
+
+    .oc-drive-name {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--oc-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .oc-drive-sub {
+      font-size: 12px;
+      color: var(--oc-muted);
+      font-weight: 500;
+    }
+
+    .oc-drive-pct {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--oc-muted);
+      flex-shrink: 0;
+    }
+
+    .oc-progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 8px;
+      background-color: var(--oc-track);
+      overflow: hidden;
+    }
+
+    .oc-progress-fill {
+      height: 100%;
+      border-radius: 8px;
+      background-color: var(--oc-accent);
+    }
+
+    .oc-drive-usage {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--oc-text);
+      font-weight: 600;
+    }
+
+    .oc-drive-usage span:last-child {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--oc-muted);
+    }
+
+    /* =====================================================================
+       Screen 1: Desktop Layout (1280×820)
+       ===================================================================== */
+    .oc-desktop-shell {
+      display: grid;
+      grid-template-columns: 248px minmax(0, 1fr);
+      height: 100%;
+      width: 100%;
+    }
+
+    .oc-sidebar {
+      background-color: var(--oc-card);
+      border-right: 1px solid var(--oc-border);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .oc-brand {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 6px;
+    }
+
+    .oc-brand-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .oc-brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background-color: var(--oc-accent);
+      color: var(--oc-accent-fg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .oc-brand-name {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--oc-text);
+    }
+
+    .oc-nav-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .oc-nav-link {
+      width: 100%;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--oc-muted);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+    }
+
+    .oc-nav-link:hover {
+      background-color: var(--oc-surface-subtle);
+      color: var(--oc-text);
+    }
+
+    .oc-nav-link.active {
+      background-color: var(--oc-accent-soft);
+      color: var(--oc-accent-soft-text);
+      font-weight: 600;
+      border-color: var(--oc-border);
+    }
+
+    .oc-sidebar-note {
+      margin-top: auto;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--oc-border);
+      background-color: var(--oc-bg);
+      font-size: 12px;
+      color: var(--oc-muted);
+      line-height: 1.45;
+    }
+
+    .oc-sidebar-note strong {
+      display: block;
+      color: var(--oc-text);
+      margin-bottom: 2px;
+    }
+
+    .oc-desktop-main {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      overflow-y: auto;
+      min-width: 0;
+    }
+
+    .oc-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .oc-page-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .oc-page-title {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--oc-text);
+    }
+
+    .oc-topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .oc-section-card {
+      background-color: var(--oc-card);
+      border: 1px solid var(--oc-border);
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .oc-section-card-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--oc-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .oc-section-card-head h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--oc-text);
+    }
+
+    .oc-section-card-head span {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--oc-muted);
+    }
+
+    .oc-recent-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .oc-recent-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1.8fr) 140px 90px 120px auto;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 18px;
+      border-bottom: 1px solid var(--oc-border);
+      min-height: 54px;
+    }
+
+    .oc-recent-row:last-child {
+      border-bottom: none;
+    }
+
+    .oc-recent-row:hover {
+      background-color: var(--oc-row-hover);
+    }
+
+    .oc-file-cell {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .oc-file-glyph {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid var(--oc-border);
+      background-color: var(--oc-surface-subtle);
+      color: var(--oc-accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .oc-file-name {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--oc-text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .oc-drive-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--oc-border);
+      background-color: var(--oc-surface-subtle);
+      color: var(--oc-text);
+      font-size: 12px;
+      font-weight: 500;
+      width: fit-content;
+      white-space: nowrap;
+    }
+
+    .oc-meta-text {
+      font-size: 13px;
+      color: var(--oc-muted);
+      white-space: nowrap;
+    }
+
+    .oc-row-action {
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--oc-muted);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .oc-row-action:hover {
+      background-color: var(--oc-surface-subtle);
+      color: var(--oc-text);
+      border-color: var(--oc-border);
+    }
+
+    /* =====================================================================
+       Screen 2: Phone Layout (390×844)
+       ===================================================================== */
+    .oc-phone-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+      width: 100%;
+      background-color: var(--oc-bg);
+    }
+
+    .oc-phone-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 16px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .oc-phone-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .oc-phone-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .oc-phone-title {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--oc-text);
+      letter-spacing: -0.02em;
+    }
+
+    .oc-drives-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .oc-phone-drive-card {
+      background-color: var(--oc-card);
+      border: 1px solid var(--oc-border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .oc-phone-recent-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .oc-phone-file-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--oc-border);
+      min-height: 56px;
+    }
+
+    .oc-phone-file-row:last-child {
+      border-bottom: none;
+    }
+
+    .oc-phone-file-sub {
+      font-size: 12px;
+      color: var(--oc-muted);
+    }
+
+    .oc-phone-upload-wrap {
+      padding: 8px 16px 12px;
+      background-color: var(--oc-bg);
+    }
+
+    .oc-phone-upload-btn {
+      width: 100%;
+      min-height: 48px;
+      font-size: 15px;
+      border-radius: 12px;
+    }
+
+    .oc-bottom-nav {
+      background-color: var(--oc-card);
+      border-top: 1px solid var(--oc-border);
+      padding: 6px 8px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .oc-bottom-nav-item {
+      min-height: 48px;
+      padding: 4px 2px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--oc-muted);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+    }
+
+    .oc-bottom-nav-item.active {
+      background-color: var(--oc-accent-soft);
+      color: var(--oc-accent-soft-text);
+      border-color: var(--oc-border);
+    }
+
+    /* =====================================================================
+       Screen 3: Tablet Layout (820×1180)
+       ===================================================================== */
+    .oc-tablet-shell {
+      display: grid;
+      grid-template-columns: 84px minmax(0, 1fr);
+      height: 100%;
+      width: 100%;
+    }
+
+    .oc-slim-rail {
+      background-color: var(--oc-card);
+      border-right: 1px solid var(--oc-border);
+      padding: 18px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .oc-rail-nav {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .oc-rail-link {
+      width: 100%;
+      min-height: 54px;
+      padding: 6px 4px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--oc-muted);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      text-align: center;
+    }
+
+    .oc-rail-link:hover {
+      background-color: var(--oc-surface-subtle);
+      color: var(--oc-text);
+    }
+
+    .oc-rail-link.active {
+      background-color: var(--oc-accent-soft);
+      color: var(--oc-accent-soft-text);
+      border-color: var(--oc-border);
+    }
+
+    .oc-tablet-main {
+      padding: 22px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow-y: auto;
+      min-width: 0;
+    }
+
+    .oc-file-table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    .oc-file-table th {
+      padding: 12px 16px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--oc-muted);
+      background-color: var(--oc-surface-subtle);
+      border-bottom: 1px solid var(--oc-border);
+    }
+
+    .oc-file-table td {
+      padding: 12px 16px;
+      font-size: 14px;
+      color: var(--oc-text);
+      border-bottom: 1px solid var(--oc-border);
+      vertical-align: middle;
+    }
+
+    .oc-file-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .oc-file-table tbody tr:hover {
+      background-color: var(--oc-row-hover);
+    }
+
+    /* =====================================================================
+       Live Responsive Mode (Adapts automatically at 1280, 820, 390)
+       ===================================================================== */
+    #live-app-root {
+      display: none;
+      min-height: 100vh;
+      min-height: 100dvh;
+      background-color: var(--oc-bg);
+      color: var(--oc-text);
+    }
+
+    html[data-mode="live"] #live-app-root {
+      display: block;
+    }
+
+    .live-shell {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: grid;
+      grid-template-columns: 248px minmax(0, 1fr);
+    }
+
+    .live-sidebar {
+      background-color: var(--oc-card);
+      border-right: 1px solid var(--oc-border);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .live-main {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+
+    .live-phone-upload {
+      display: none;
+    }
+
+    .live-bottom-nav {
+      display: none;
+    }
+
+    .live-table-wrap {
+      display: none;
+    }
+
+    .live-recent-wrap {
+      display: block;
+    }
+
+    /* Tablet breakpoint (640px – 1023px, includes 820×1180) */
+    @media (max-width: 1023px) and (min-width: 640px) {
+      .live-shell {
+        grid-template-columns: 84px minmax(0, 1fr);
+      }
+
+      .live-sidebar {
+        padding: 18px 8px;
+        align-items: center;
+      }
+
+      .live-sidebar .oc-brand-name,
+      .live-sidebar .oc-demo-badge,
+      .live-sidebar .oc-sidebar-note {
+        display: none;
+      }
+
+      .live-sidebar .oc-nav-link {
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+        min-height: 54px;
+        padding: 6px 4px;
+        font-size: 11px;
+        text-align: center;
+      }
+
+      .live-main {
+        padding: 22px 24px;
+        gap: 18px;
+      }
+
+      .live-recent-wrap {
+        display: none;
+      }
+
+      .live-table-wrap {
+        display: block;
+      }
+    }
+
+    /* Phone breakpoint (< 640px, includes 390×844) */
+    @media (max-width: 639px) {
+      .live-shell {
+        grid-template-columns: 1fr;
+        padding-bottom: 136px;
+      }
+
+      .live-sidebar {
+        display: none;
+      }
+
+      .live-main {
+        padding: 16px;
+        gap: 14px;
+      }
+
+      .live-desktop-upload {
+        display: none;
+      }
+
+      .live-drives-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .live-recent-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+
+      .live-recent-row:nth-child(n+4) {
+        display: none;
+      }
+
+      .live-recent-row .oc-col-hide-phone {
+        display: none;
+      }
+
+      .live-phone-upload {
+        display: block;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 60px;
+        padding: 8px 16px 10px;
+        background-color: var(--oc-bg);
+        z-index: 20;
+      }
+
+      .live-bottom-nav {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 4px;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 6px 8px;
+        background-color: var(--oc-card);
+        border-top: 1px solid var(--oc-border);
+        z-index: 25;
+      }
+    }
+
+    /* Simple modal for interactive demo upload feedback */
+    .oc-toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 100;
+      background-color: #172033;
+      color: #FFFFFF;
+      border: 1px solid #273554;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 13px;
+      font-weight: 500;
+      display: none;
+      max-width: 320px;
+    }
+
+    .oc-toast.show {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Presenter Toolbar for inspecting all 6 screens vs live responsive view -->
+  <header class="board-toolbar" aria-label="Design preview controls">
+    <div class="board-toolbar-title">
+      <h1>OmniCloud UI Design</h1>
+      <span class="board-pill">Demo data • Light &amp; Dark • Desktop / Tablet / Phone</span>
+    </div>
+    <div class="board-controls">
+      <button type="button" class="board-btn active" id="btn-mode-board">All 6 Screens</button>
+      <button type="button" class="board-btn" id="btn-mode-live">Live Responsive View</button>
+    </div>
+  </header>
+
+  <!-- 6-Screen Showcase Canvas -->
+  <main class="board-canvas" id="board-canvas">
+    <!-- Section 1: Desktop (1280x820) -->
+    <section class="board-section" aria-labelledby="sec-desktop">
+      <div class="board-section-head">
+        <h2 id="sec-desktop">1. Desktop (1280 × 820)</h2>
+        <span>Left sidebar • Title &amp; Upload button • Search bar • 3 storage cards • Recent files list</span>
+      </div>
+      <div class="board-pair">
+        <article class="artboard-card">
+          <div class="artboard-meta">
+            <span class="artboard-label">Desktop — Light Mode</span>
+            <span class="artboard-dims">1280 × 820</span>
+          </div>
+          <div class="artboard-viewport" data-target-width="1280" data-target-height="820">
+            <div class="artboard-scale-box" id="slot-desktop-light"></div>
+          </div>
+        </article>
+
+        <article class="artboard-card">
+          <div class="artboard-meta">
+            <span class="artboard-label">Desktop — Dark Mode</span>
+            <span class="artboard-dims">1280 × 820</span>
+          </div>
+          <div class="artboard-viewport" data-target-width="1280" data-target-height="820">
+            <div class="artboard-scale-box" id="slot-desktop-dark"></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Section 2: Tablet (820x1180) -->
+    <section class="board-section" aria-labelledby="sec-tablet">
+      <div class="board-section-head">
+        <h2 id="sec-tablet">2. Tablet (820 × 1180)</h2>
+        <span>Slim left menu • Title &amp; Upload button • 3 storage cards in a row • Search • File table (Name, Drive, Size, Modified)</span>
+      </div>
+      <div class="board-pair">
+        <article class="artboard-card">
+          <div class="artboard-meta">
+            <span class="artboard-label">Tablet — Light Mode</span>
+            <span class="artboard-dims">820 × 1180</span>
+          </div>
+          <div class="artboard-viewport" data-target-width="820" data-target-height="1180">
+            <div class="artboard-scale-box" id="slot-tablet-light"></div>
+          </div>
+        </article>
+
+        <article class="artboard-card">
+          <div class="artboard-meta">
+            <span class="artboard-label">Tablet — Dark Mode</span>
+            <span class="artboard-dims">820 × 1180</span>
+          </div>
+          <div class="artboard-viewport" data-target-width="820" data-target-height="1180">
+            <div class="artboard-scale-box" id="slot-tablet-dark"></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Section 3: Phone (390x844) -->
+    <section class="board-section" aria-labelledby="sec-phone">
+      <div class="board-section-head">
+        <h2 id="sec-phone">3. Phone (390 × 844)</h2>
+        <span>Title • Search • Stacked storage cards • 3 recent files • Large bottom Upload button • Bottom navigation bar</span>
+      </div>
+      <div class="board-pair phone-pair">
+        <article class="artboard-card">
+          <div class="artboard-meta">
+            <span class="artboard-label">Phone — Light Mode</span>
+            <span class="artboard-dims">390 × 844</span>
+          </div>
+          <div class="artboard-viewport" data-target-width="390" data-target-height="844">
+            <div class="artboard-scale-box" id="slot-phone-light"></div>
+          </div>
+        </article>
+
+        <article class="artboard-card">
+          <div class="artboard-meta">
+            <span class="artboard-label">Phone — Dark Mode</span>
+            <span class="artboard-dims">390 × 844</span>
+          </div>
+          <div class="artboard-viewport" data-target-width="390" data-target-height="844">
+            <div class="artboard-scale-box" id="slot-phone-dark"></div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- Live Responsive App View -->
+  <div id="live-app-root" class="oc-theme-light"></div>
+
+  <!-- Toast feedback -->
+  <div class="oc-toast" id="oc-toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const DEMO_DRIVES = [
+        { id: 'gdrive', name: 'Google Drive', used: 6, total: 15, unit: 'GB', pct: 40 },
+        { id: 'dropbox', name: 'Dropbox', used: 1, total: 2, unit: 'GB', pct: 50 },
+        { id: 'onedrive', name: 'OneDrive', used: 2, total: 5, unit: 'GB', pct: 40 }
+      ];
+
+      const DEMO_FILES = [
+        { id: 'f1', name: 'Q3_Product_Roadmap.pdf', drive: 'Google Drive', size: '2.4 MB', modified: 'Today, 09:40', starred: true },
+        { id: 'f2', name: 'Brand_Guidelines_v2.fig', drive: 'Dropbox', size: '18.6 MB', modified: 'Yesterday', starred: true },
+        { id: 'f3', name: 'Annual_Budget_2027.xlsx', drive: 'OneDrive', size: '840 KB', modified: '2 days ago', starred: false },
+        { id: 'f4', name: 'Team_Retreat_Photos.zip', drive: 'Google Drive', size: '112 MB', modified: 'Dec 28', starred: false },
+        { id: 'f5', name: 'Client_Proposal_Draft.docx', drive: 'OneDrive', size: '1.2 MB', modified: 'Dec 26', starred: true },
+        { id: 'f6', name: 'Icon_Set_Export.svg', drive: 'Dropbox', size: '310 KB', modified: 'Dec 22', starred: false }
+      ];
+
+      const NAV_ITEMS = [
+        { id: 'all', label: 'All files', icon: 'folder' },
+        { id: 'starred', label: 'Starred', icon: 'star' },
+        { id: 'transfers', label: 'Transfers', icon: 'transfer' },
+        { id: 'accounts', label: 'Accounts', icon: 'cloud' }
+      ];
+
+      const state = {
+        mode: new URLSearchParams(window.location.search).get('mode') === 'live' ? 'live' : 'board',
+        liveTheme: 'light',
+        activeNav: 'all',
+        search: ''
+      };
+
+      function iconSvg(name, size = 18) {
+        const paths = {
+          cloud: '<path d="M17.5 19H9a5 5 0 0 1-.5-9.97A6.5 6.5 0 0 1 21 11.5c0 .23-.01.46-.04.69A3.5 3.5 0 0 1 17.5 19Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+          folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+          star: '<path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9L12 3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/>',
+          starFill: '<path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.8 1-6.1-4.4-4.3 6.1-.9L12 3Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="currentColor"/>',
+          transfer: '<path d="M7 16V4m0 0-3 3m3-3 3 3M17 8v12m0 0 3-3m-3 3-3-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+          upload: '<path d="M12 16V4m0 0-4 4m4-4 4 4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+          search: '<circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+          file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/><path d="M14 3v5h5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/>',
+          sun: '<circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+          moon: '<path d="M20.35 15.35A8.5 8.5 0 0 1 8.65 3.65a8.5 8.5 0 1 0 11.7 11.7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/>'
+        };
+        return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.file}</svg>`;
+      }
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, ch => ({
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#39;'
+        }[ch]));
+      }
+
+      function showToast(msg) {
+        const el = document.getElementById('oc-toast');
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+      }
+
+      function getFilteredFiles(activeNav, query) {
+        let list = DEMO_FILES.slice();
+        if (activeNav === 'starred') {
+          list = list.filter(f => f.starred);
+        }
+        const q = (query || '').trim().toLowerCase();
+        if (q) {
+          list = list.filter(f =>
+            f.name.toLowerCase().includes(q) ||
+            f.drive.toLowerCase().includes(q)
+          );
+        }
+        return list;
+      }
+
+      function renderDriveCards(compact = false) {
+        return DEMO_DRIVES.map(d => {
+          if (compact) {
+            return `
+              <div class="oc-phone-drive-card">
+                <div class="oc-drive-top">
+                  <div class="oc-drive-brand">
+                    <div class="oc-drive-icon">${iconSvg('cloud', 18)}</div>
+                    <div>
+                      <div class="oc-drive-name">${escapeHtml(d.name)}</div>
+                      <div class="oc-drive-sub">Demo drive</div>
+                    </div>
+                  </div>
+                  <span class="oc-drive-pct">${d.used} / ${d.total} ${d.unit}</span>
+                </div>
+                <div class="oc-progress-track" role="progressbar" aria-label="${escapeHtml(d.name)} demo storage usage" aria-valuenow="${d.pct}" aria-valuemin="0" aria-valuemax="100">
+                  <div class="oc-progress-fill" style="width: ${d.pct}%;"></div>
+                </div>
+              </div>
+            `;
+          }
+
+          return `
+            <div class="oc-drive-card">
+              <div class="oc-drive-top">
+                <div class="oc-drive-brand">
+                  <div class="oc-drive-icon">${iconSvg('cloud', 18)}</div>
+                  <div>
+                    <div class="oc-drive-name">${escapeHtml(d.name)}</div>
+                    <div class="oc-drive-sub">Demo account</div>
+                  </div>
+                </div>
+                <span class="oc-drive-pct">${d.pct}%</span>
+              </div>
+              <div class="oc-progress-track" role="progressbar" aria-label="${escapeHtml(d.name)} demo storage usage" aria-valuenow="${d.pct}" aria-valuemin="0" aria-valuemax="100">
+                <div class="oc-progress-fill" style="width: ${d.pct}%;"></div>
+              </div>
+              <div class="oc-drive-usage">
+                <span>${d.used} / ${d.total} ${d.unit}</span>
+                <span>Demo data</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderDesktopScreen(theme, activeNav = 'all', query = '') {
+        const themeClass = theme === 'dark' ? 'oc-theme-dark' : 'oc-theme-light';
+        const files = getFilteredFiles(activeNav, query);
+        const pageTitle = NAV_ITEMS.find(n => n.id === activeNav)?.label || 'All files';
+
+        return `
+          <div class="screen-frame size-desktop ${themeClass}">
+            <div class="oc-desktop-shell">
+              <aside class="oc-sidebar" aria-label="Primary navigation">
+                <div class="oc-brand">
+                  <div class="oc-brand-left">
+                    <div class="oc-brand-mark">${iconSvg('cloud', 18)}</div>
+                    <span class="oc-brand-name">OmniCloud</span>
+                  </div>
+                  <span class="oc-demo-badge">Demo</span>
+                </div>
+
+                <nav aria-label="Sections">
+                  <ul class="oc-nav-list">
+                    ${NAV_ITEMS.map(item => `
+                      <li>
+                        <a href="#${item.id}" class="oc-nav-link ${item.id === activeNav ? 'active' : ''}" data-nav="${item.id}" ${item.id === activeNav ? 'aria-current="page"' : ''}>
+                          ${iconSvg(item.icon, 18)}
+                          <span>${escapeHtml(item.label)}</span>
+                        </a>
+                      </li>
+                    `).join('')}
+                  </ul>
+                </nav>
+
+                <div class="oc-sidebar-note">
+                  <strong>Demo workspace</strong>
+                  Sample drives and files shown for preview. No external accounts are connected.
+                </div>
+              </aside>
+
+              <main class="oc-desktop-main">
+                <div class="oc-topbar">
+                  <div class="oc-page-title-group">
+                    <h2 class="oc-page-title">${escapeHtml(pageTitle)}</h2>
+                    <span class="oc-demo-badge">Demo data</span>
+                  </div>
+                  <div class="oc-topbar-actions">
+                    <button type="button" class="oc-btn oc-btn-primary" data-action="upload">
+                      ${iconSvg('upload', 17)}
+                      <span>Upload file</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="oc-search-wrap">
+                  <span class="oc-search-icon">${iconSvg('search', 17)}</span>
+                  <input type="search" class="oc-search-input" value="${escapeHtml(query)}" placeholder="Search demo files across all drives..." aria-label="Search demo files" />
+                </div>
+
+                <section aria-label="Cloud drive storage">
+                  <div class="oc-drives-grid">
+                    ${renderDriveCards(false)}
+                  </div>
+                </section>
+
+                <section class="oc-section-card" aria-label="Recent files">
+                  <div class="oc-section-card-head">
+                    <h3>Recent files</h3>
+                    <span>${files.length} demo items</span>
+                  </div>
+                  <ul class="oc-recent-list">
+                    ${files.map(f => `
+                      <li class="oc-recent-row">
+                        <div class="oc-file-cell">
+                          <div class="oc-file-glyph">${iconSvg('file', 17)}</div>
+                          <span class="oc-file-name">${escapeHtml(f.name)}</span>
+                        </div>
+                        <span class="oc-drive-tag">${escapeHtml(f.drive)}</span>
+                        <span class="oc-meta-text">${escapeHtml(f.size)}</span>
+                        <span class="oc-meta-text">${escapeHtml(f.modified)}</span>
+                        <button type="button" class="oc-row-action" aria-label="Toggle star for ${escapeHtml(f.name)}">
+                          ${iconSvg(f.starred ? 'starFill' : 'star', 17)}
+                        </button>
+                      </li>
+                    `).join('')}
+                  </ul>
+                </section>
+              </main>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderTabletScreen(theme, activeNav = 'all', query = '') {
+        const themeClass = theme === 'dark' ? 'oc-theme-dark' : 'oc-theme-light';
+        const files = getFilteredFiles(activeNav, query);
+        const pageTitle = NAV_ITEMS.find(n => n.id === activeNav)?.label || 'All files';
+
+        return `
+          <div class="screen-frame size-tablet ${themeClass}">
+            <div class="oc-tablet-shell">
+              <aside class="oc-slim-rail" aria-label="Tablet navigation">
+                <div class="oc-brand-mark" title="OmniCloud Demo">${iconSvg('cloud', 18)}</div>
+                <nav aria-label="Sections" style="width: 100%;">
+                  <ul class="oc-rail-nav">
+                    ${NAV_ITEMS.map(item => `
+                      <li>
+                        <a href="#${item.id}" class="oc-rail-link ${item.id === activeNav ? 'active' : ''}" data-nav="${item.id}" ${item.id === activeNav ? 'aria-current="page"' : ''}>
+                          ${iconSvg(item.icon, 18)}
+                          <span>${escapeHtml(item.label)}</span>
+                        </a>
+                      </li>
+                    `).join('')}
+                  </ul>
+                </nav>
+              </aside>
+
+              <main class="oc-tablet-main">
+                <div class="oc-topbar">
+                  <div class="oc-page-title-group">
+                    <h2 class="oc-page-title">${escapeHtml(pageTitle)}</h2>
+                    <span class="oc-demo-badge">Demo data</span>
+                  </div>
+                  <button type="button" class="oc-btn oc-btn-primary" data-action="upload">
+                    ${iconSvg('upload', 17)}
+                    <span>Upload file</span>
+                  </button>
+                </div>
+
+                <section aria-label="Cloud drive storage">
+                  <div class="oc-drives-grid">
+                    ${renderDriveCards(false)}
+                  </div>
+                </section>
+
+                <div class="oc-search-wrap">
+                  <span class="oc-search-icon">${iconSvg('search', 17)}</span>
+                  <input type="search" class="oc-search-input" value="${escapeHtml(query)}" placeholder="Search demo files..." aria-label="Search demo files" />
+                </div>
+
+                <section class="oc-section-card" aria-label="Files table">
+                  <div class="oc-section-card-head">
+                    <h3>Files</h3>
+                    <span>Demo data • ${files.length} items</span>
+                  </div>
+                  <table class="oc-file-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Name</th>
+                        <th scope="col">Drive</th>
+                        <th scope="col">Size</th>
+                        <th scope="col">Modified</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      ${files.map(f => `
+                        <tr>
+                          <td>
+                            <div class="oc-file-cell">
+                              <div class="oc-file-glyph">${iconSvg('file', 16)}</div>
+                              <span class="oc-file-name">${escapeHtml(f.name)}</span>
+                            </div>
+                          </td>
+                          <td><span class="oc-drive-tag">${escapeHtml(f.drive)}</span></td>
+                          <td class="oc-meta-text">${escapeHtml(f.size)}</td>
+                          <td class="oc-meta-text">${escapeHtml(f.modified)}</td>
+                        </tr>
+                      `).join('')}
+                    </tbody>
+                  </table>
+                </section>
+              </main>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderPhoneScreen(theme, activeNav = 'all', query = '') {
+        const themeClass = theme === 'dark' ? 'oc-theme-dark' : 'oc-theme-light';
+        const recentThree = getFilteredFiles(activeNav, query).slice(0, 3);
+        const pageTitle = NAV_ITEMS.find(n => n.id === activeNav)?.label || 'OmniCloud';
+
+        return `
+          <div class="screen-frame size-phone ${themeClass}">
+            <div class="oc-phone-shell">
+              <div class="oc-phone-scroll">
+                <header class="oc-phone-header">
+                  <div class="oc-phone-title-wrap">
+                    <div class="oc-brand-mark" style="width: 32px; height: 32px;">${iconSvg('cloud', 16)}</div>
+                    <h2 class="oc-phone-title">${escapeHtml(pageTitle)}</h2>
+                  </div>
+                  <span class="oc-demo-badge">Demo data</span>
+                </header>
+
+                <div class="oc-search-wrap">
+                  <span class="oc-search-icon">${iconSvg('search', 17)}</span>
+                  <input type="search" class="oc-search-input" value="${escapeHtml(query)}" placeholder="Search demo files..." aria-label="Search demo files" />
+                </div>
+
+                <section aria-label="Cloud drive storage">
+                  <div class="oc-drives-stack">
+                    ${renderDriveCards(true)}
+                  </div>
+                </section>
+
+                <section class="oc-section-card" aria-label="Recent files">
+                  <div class="oc-section-card-head">
+                    <h3>Recent files</h3>
+                    <span>3 demo items</span>
+                  </div>
+                  <ul class="oc-phone-recent-list">
+                    ${recentThree.map(f => `
+                      <li class="oc-phone-file-row">
+                        <div class="oc-file-cell">
+                          <div class="oc-file-glyph">${iconSvg('file', 16)}</div>
+                          <div style="min-width: 0;">
+                            <div class="oc-file-name">${escapeHtml(f.name)}</div>
+                            <div class="oc-phone-file-sub">${escapeHtml(f.drive)} • ${escapeHtml(f.size)}</div>
+                          </div>
+                        </div>
+                        <button type="button" class="oc-row-action" aria-label="Star ${escapeHtml(f.name)}">
+                          ${iconSvg(f.starred ? 'starFill' : 'star', 16)}
+                        </button>
+                      </li>
+                    `).join('')}
+                  </ul>
+                </section>
+              </div>
+
+              <div class="oc-phone-upload-wrap">
+                <button type="button" class="oc-btn oc-btn-primary oc-phone-upload-btn" data-action="upload">
+                  ${iconSvg('upload', 18)}
+                  <span>Upload file</span>
+                </button>
+              </div>
+
+              <nav class="oc-bottom-nav" aria-label="Mobile navigation">
+                ${NAV_ITEMS.map(item => `
+                  <a href="#${item.id}" class="oc-bottom-nav-item ${item.id === activeNav ? 'active' : ''}" data-nav="${item.id}" ${item.id === activeNav ? 'aria-current="page"' : ''}>
+                    ${iconSvg(item.icon, 18)}
+                    <span>${escapeHtml(item.label)}</span>
+                  </a>
+                `).join('')}
+              </nav>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderBoard() {
+        document.getElementById('slot-desktop-light').innerHTML = renderDesktopScreen('light');
+        document.getElementById('slot-desktop-dark').innerHTML = renderDesktopScreen('dark');
+        document.getElementById('slot-tablet-light').innerHTML = renderTabletScreen('light');
+        document.getElementById('slot-tablet-dark').innerHTML = renderTabletScreen('dark');
+        document.getElementById('slot-phone-light').innerHTML = renderPhoneScreen('light');
+        document.getElementById('slot-phone-dark').innerHTML = renderPhoneScreen('dark');
+        scaleArtboards();
+      }
+
+      function scaleArtboards() {
+        document.querySelectorAll('.artboard-viewport').forEach(vp => {
+          const targetW = parseFloat(vp.dataset.targetWidth);
+          const targetH = parseFloat(vp.dataset.targetHeight);
+          const box = vp.querySelector('.artboard-scale-box');
+          if (!box || !targetW || !targetH) return;
+          const availW = vp.clientWidth;
+          if (!availW) return;
+          const scale = Math.min(1, availW / targetW);
+          box.style.width = targetW + 'px';
+          box.style.height = targetH + 'px';
+          box.style.transform = `scale(${scale})`;
+          vp.style.height = Math.round(targetH * scale) + 'px';
+        });
+      }
+
+      function renderLiveApp() {
+        const root = document.getElementById('live-app-root');
+        if (!root) return;
+        root.className = state.liveTheme === 'dark' ? 'oc-theme-dark' : 'oc-theme-light';
+        const files = getFilteredFiles(state.activeNav, state.search);
+        const pageTitle = NAV_ITEMS.find(n => n.id === state.activeNav)?.label || 'All files';
+
+        root.innerHTML = `
+          <div class="live-shell">
+            <aside class="live-sidebar" aria-label="Primary navigation">
+              <div class="oc-brand">
+                <div class="oc-brand-left">
+                  <div class="oc-brand-mark">${iconSvg('cloud', 18)}</div>
+                  <span class="oc-brand-name">OmniCloud</span>
+                </div>
+                <span class="oc-demo-badge">Demo</span>
+              </div>
+
+              <nav aria-label="Sections" style="width: 100%;">
+                <ul class="oc-nav-list">
+                  ${NAV_ITEMS.map(item => `
+                    <li>
+                      <a href="#${item.id}" class="oc-nav-link ${item.id === state.activeNav ? 'active' : ''}" data-live-nav="${item.id}" ${item.id === state.activeNav ? 'aria-current="page"' : ''}>
+                        ${iconSvg(item.icon, 18)}
+                        <span>${escapeHtml(item.label)}</span>
+                      </a>
+                    </li>
+                  `).join('')}
+                </ul>
+              </nav>
+
+              <div class="oc-sidebar-note">
+                <strong>Demo workspace</strong>
+                Sample drives and files shown for preview.
+              </div>
+            </aside>
+
+            <main class="live-main">
+              <div class="oc-topbar">
+                <div class="oc-page-title-group">
+                  <h1 class="oc-page-title">${escapeHtml(pageTitle)}</h1>
+                  <span class="oc-demo-badge">Demo data</span>
+                </div>
+                <div class="oc-topbar-actions">
+                  <button type="button" class="oc-btn-icon" id="live-theme-btn" aria-label="Switch color mode">
+                    ${iconSvg(state.liveTheme === 'dark' ? 'sun' : 'moon', 17)}
+                    <span>${state.liveTheme === 'dark' ? 'Light' : 'Dark'}</span>
+                  </button>
+                  <button type="button" class="oc-btn-icon" id="live-back-board-btn">
+                    <span>All 6 screens</span>
+                  </button>
+                  <button type="button" class="oc-btn oc-btn-primary live-desktop-upload" data-action="upload">
+                    ${iconSvg('upload', 17)}
+                    <span>Upload file</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="oc-search-wrap">
+                <span class="oc-search-icon">${iconSvg('search', 17)}</span>
+                <input type="search" id="live-search-input" class="oc-search-input" value="${escapeHtml(state.search)}" placeholder="Search demo files across drives..." aria-label="Search demo files" />
+              </div>
+
+              <section aria-label="Cloud drive storage">
+                <div class="oc-drives-grid live-drives-grid">
+                  ${renderDriveCards(false)}
+                </div>
+              </section>
+
+              <section class="oc-section-card live-recent-wrap" aria-label="Recent files">
+                <div class="oc-section-card-head">
+                  <h3>Recent files</h3>
+                  <span>${files.length} demo items</span>
+                </div>
+                <ul class="oc-recent-list">
+                  ${files.map(f => `
+                    <li class="oc-recent-row live-recent-row">
+                      <div class="oc-file-cell">
+                        <div class="oc-file-glyph">${iconSvg('file', 17)}</div>
+                        <span class="oc-file-name">${escapeHtml(f.name)}</span>
+                      </div>
+                      <span class="oc-drive-tag oc-col-hide-phone">${escapeHtml(f.drive)}</span>
+                      <span class="oc-meta-text oc-col-hide-phone">${escapeHtml(f.size)}</span>
+                      <span class="oc-meta-text oc-col-hide-phone">${escapeHtml(f.modified)}</span>
+                      <button type="button" class="oc-row-action" aria-label="Star ${escapeHtml(f.name)}">
+                        ${iconSvg(f.starred ? 'starFill' : 'star', 17)}
+                      </button>
+                    </li>
+                  `).join('')}
+                </ul>
+              </section>
+
+              <section class="oc-section-card live-table-wrap" aria-label="Files table">
+                <div class="oc-section-card-head">
+                  <h3>Files</h3>
+                  <span>Demo data • ${files.length} items</span>
+                </div>
+                <table class="oc-file-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Name</th>
+                      <th scope="col">Drive</th>
+                      <th scope="col">Size</th>
+                      <th scope="col">Modified</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${files.map(f => `
+                      <tr>
+                        <td>
+                          <div class="oc-file-cell">
+                            <div class="oc-file-glyph">${iconSvg('file', 16)}</div>
+                            <span class="oc-file-name">${escapeHtml(f.name)}</span>
+                          </div>
+                        </td>
+                        <td><span class="oc-drive-tag">${escapeHtml(f.drive)}</span></td>
+                        <td class="oc-meta-text">${escapeHtml(f.size)}</td>
+                        <td class="oc-meta-text">${escapeHtml(f.modified)}</td>
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              </section>
+            </main>
+
+            <div class="live-phone-upload">
+              <button type="button" class="oc-btn oc-btn-primary oc-phone-upload-btn" data-action="upload">
+                ${iconSvg('upload', 18)}
+                <span>Upload file</span>
+              </button>
+            </div>
+
+            <nav class="live-bottom-nav" aria-label="Mobile navigation">
+              ${NAV_ITEMS.map(item => `
+                <a href="#${item.id}" class="oc-bottom-nav-item ${item.id === state.activeNav ? 'active' : ''}" data-live-nav="${item.id}" ${item.id === state.activeNav ? 'aria-current="page"' : ''}>
+                  ${iconSvg(item.icon, 18)}
+                  <span>${escapeHtml(item.label)}</span>
+                </a>
+              `).join('')}
+            </nav>
+          </div>
+        `;
+
+        root.querySelector('#live-theme-btn')?.addEventListener('click', () => {
+          state.liveTheme = state.liveTheme === 'light' ? 'dark' : 'light';
+          renderLiveApp();
+        });
+
+        root.querySelector('#live-back-board-btn')?.addEventListener('click', () => {
+          setMode('board');
+        });
+
+        root.querySelector('#live-search-input')?.addEventListener('input', (e) => {
+          state.search = e.target.value;
+          const pos = e.target.selectionStart;
+          renderLiveApp();
+          const nextInput = root.querySelector('#live-search-input');
+          if (nextInput) {
+            nextInput.focus();
+            nextInput.setSelectionRange(pos, pos);
+          }
+        });
+
+        root.querySelectorAll('[data-live-nav]').forEach(link => {
+          link.addEventListener('click', (e) => {
+            e.preventDefault();
+            state.activeNav = link.dataset.liveNav;
+            renderLiveApp();
+          });
+        });
+      }
+
+      function setMode(mode) {
+        state.mode = mode;
+        document.documentElement.setAttribute('data-mode', mode);
+        document.getElementById('btn-mode-board')?.classList.toggle('active', mode === 'board');
+        document.getElementById('btn-mode-live')?.classList.toggle('active', mode === 'live');
+        if (mode === 'board') {
+          scaleArtboards();
+        } else {
+          renderLiveApp();
+        }
+      }
+
+      document.getElementById('btn-mode-board')?.addEventListener('click', () => setMode('board'));
+      document.getElementById('btn-mode-live')?.addEventListener('click', () => setMode('live'));
+
+      document.addEventListener('click', (e) => {
+        const uploadBtn = e.target.closest('[data-action="upload"]');
+        if (uploadBtn) {
+          showToast('Demo preview: "Upload file" action triggered (no backend connected).');
+          return;
+        }
+        const navBtn = e.target.closest('[data-nav]');
+        if (navBtn) {
+          e.preventDefault();
+          showToast(`Demo preview: switched to ${navBtn.dataset.nav} view.`);
+        }
+      });
+
+      window.addEventListener('resize', scaleArtboards);
+
+      renderBoard();
+      setMode(state.mode);
+    })();
+  </script>
+</body>
+</html>

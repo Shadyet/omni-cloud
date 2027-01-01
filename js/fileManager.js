@@ -1,8 +1,5 @@
 /* ==========================================================================
-   OmniCloud - Windows 11 Style File Manager Engine
-   Supports: Multi-Selection, Folder Navigation, Cut/Copy/Paste,
-   Inline Rename, Delete, Sortable Details View, Left Tree Navigation,
-   Keyboard Shortcuts (F2, Del, Ctrl+A/C/X/V, Alt+Enter), Properties Dialog.
+   OmniCloud - File Explorer Manager (Grid / Details / Tiles + Starred)
    ========================================================================== */
 
 class FileManager {
@@ -16,9 +13,10 @@ class FileManager {
     this.clipboard = null; // { action: 'cut' | 'copy', fileIds: [] }
     this.pathHistory = ['/'];
     this.historyIndex = 0;
-    this.sortField = 'name'; // 'name' | 'date' | 'type' | 'size'
-    this.sortOrder = 'asc'; // 'asc' | 'desc'
+    this.sortField = 'name';
+    this.sortOrder = 'asc';
     this.activeContextMenuFile = null;
+    this._renameTargetId = null;
   }
 
   init() {
@@ -32,7 +30,7 @@ class FileManager {
   bindEvents() {
     // View Switcher (Grid / Details / Tiles)
     document.querySelectorAll('.win-view-btn').forEach(btn => {
-      btn.addEventListener('click', (e) => {
+      btn.addEventListener('click', () => {
         document.querySelectorAll('.win-view-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         this.currentViewMode = btn.dataset.view;
@@ -40,13 +38,19 @@ class FileManager {
       });
     });
 
-    // Navigation Buttons (Back, Forward, Up, Refresh)
+    // Navigation Buttons
     document.getElementById('win-btn-back')?.addEventListener('click', () => this.navigateBack());
     document.getElementById('win-btn-forward')?.addEventListener('click', () => this.navigateForward());
     document.getElementById('win-btn-up')?.addEventListener('click', () => this.navigateUp());
     document.getElementById('win-btn-refresh')?.addEventListener('click', () => {
       this.render();
-      if (typeof app !== 'undefined') app.showToast('Explorer refreshed');
+      if (typeof app !== 'undefined') app.showToast('Files refreshed');
+    });
+
+    // Breadcrumb delegated clicks
+    document.getElementById('win-breadcrumbs')?.addEventListener('click', (e) => {
+      const crumb = e.target.closest('[data-path]');
+      if (crumb) this.goToBreadcrumb(crumb.dataset.path);
     });
 
     // Copy Path Button
@@ -55,22 +59,17 @@ class FileManager {
       if (typeof app !== 'undefined') app.showToast(`Copied path: ${this.currentPath}`);
     });
 
-    // Search Input
+    // Explorer Search Input
     const searchInput = document.getElementById('win-search-input');
     const searchClear = document.getElementById('win-search-clear');
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
-        this.currentSearchQuery = e.target.value.toLowerCase().trim();
-        if (searchClear) searchClear.style.display = this.currentSearchQuery ? 'block' : 'none';
-        this.render();
+        this.setSearchQuery(e.target.value, true);
       });
     }
     if (searchClear) {
       searchClear.addEventListener('click', () => {
-        if (searchInput) searchInput.value = '';
-        this.currentSearchQuery = '';
-        searchClear.style.display = 'none';
-        this.render();
+        this.setSearchQuery('', true);
       });
     }
 
@@ -80,7 +79,8 @@ class FileManager {
     if (sortBtn && sortMenu) {
       sortBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        sortMenu.classList.toggle('show');
+        const isOpen = sortMenu.classList.toggle('show');
+        sortBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
       });
 
       sortMenu.querySelectorAll('.win-dropdown-item').forEach(item => {
@@ -99,6 +99,7 @@ class FileManager {
             item.classList.add('active');
           }
           sortMenu.classList.remove('show');
+          sortBtn.setAttribute('aria-expanded', 'false');
           this.render();
         });
       });
@@ -107,10 +108,11 @@ class FileManager {
     // Global click closes dropdowns & context menus
     document.addEventListener('click', () => {
       sortMenu?.classList.remove('show');
+      sortBtn?.setAttribute('aria-expanded', 'false');
       document.getElementById('file-context-menu')?.classList.remove('show');
     });
 
-    // Left Navigation Tree Click Handler
+    // Left Navigation Tree Click Handler (All Files, Starred, Categories, Drives)
     const navTree = document.getElementById('win-nav-tree-pane');
     if (navTree) {
       navTree.addEventListener('click', (e) => {
@@ -143,15 +145,56 @@ class FileManager {
     document.getElementById('win-btn-properties')?.addEventListener('click', () => this.openPropertiesModal());
 
     // New Folder Dialog Submit
-    document.getElementById('win-create-folder-submit-btn')?.addEventListener('click', () => {
-      const input = document.getElementById('win-new-folder-name');
-      const folderName = input ? input.value.trim() : 'New folder';
+    const newFolderInput = document.getElementById('win-new-folder-name');
+    const createFolderBtn = document.getElementById('win-create-folder-submit-btn');
+    const submitNewFolder = () => {
+      const folderName = newFolderInput ? newFolderInput.value.trim() : 'New folder';
       if (folderName) {
         const providerId = this.currentProviderFilter !== 'all' ? this.currentProviderFilter : 'local_disk';
         storageEngine.createFolder(folderName, this.currentPath, providerId);
         document.getElementById('win-new-folder-modal')?.classList.remove('active');
-        if (typeof app !== 'undefined') app.showToast(`📁 Created folder: ${folderName}`);
+        if (typeof app !== 'undefined') app.showToast(`Created folder: ${folderName}`, 'success');
         this.render();
+      }
+    };
+    createFolderBtn?.addEventListener('click', submitNewFolder);
+    newFolderInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitNewFolder();
+      }
+    });
+
+    // Rename Modal Submit
+    const renameInput = document.getElementById('win-rename-input');
+    const renameSubmitBtn = document.getElementById('win-rename-submit-btn');
+    const submitRename = () => {
+      const errEl = document.getElementById('win-rename-error');
+      const newName = renameInput ? renameInput.value.trim() : '';
+      if (!newName) {
+        if (errEl) {
+          errEl.textContent = 'Please enter a valid name.';
+          errEl.style.display = 'block';
+        }
+        renameInput?.focus();
+        return;
+      }
+      if (errEl) errEl.style.display = 'none';
+      if (this._renameTargetId) {
+        storageEngine.renameFile(this._renameTargetId, newName);
+        if (typeof app !== 'undefined') {
+          app.populateTransferSelects();
+          app.showToast(`Renamed to: ${newName}`, 'success');
+        }
+      }
+      document.getElementById('win-rename-modal')?.classList.remove('active');
+      this.render();
+    };
+    renameSubmitBtn?.addEventListener('click', submitRename);
+    renameInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitRename();
       }
     });
 
@@ -171,7 +214,10 @@ class FileManager {
         const newName = document.getElementById('prop-input-name')?.value.trim();
         if (newName && newName !== this.activeContextMenuFile.name) {
           storageEngine.renameFile(this.activeContextMenuFile.id, newName);
-          if (typeof app !== 'undefined') app.showToast(`Renamed to: ${newName}`);
+          if (typeof app !== 'undefined') {
+            app.populateTransferSelects();
+            app.showToast(`Renamed to: ${newName}`, 'success');
+          }
           this.render();
         }
       }
@@ -181,12 +227,22 @@ class FileManager {
     // File Upload Handler
     const fileUploadInput = document.getElementById('real-file-input');
     if (fileUploadInput) {
-      fileUploadInput.addEventListener('change', (e) => this.handleFileUpload(e.target.files));
+      fileUploadInput.addEventListener('change', (e) => {
+        this.handleFileUpload(e.target.files);
+        e.target.value = '';
+      });
     }
 
-    // Drag and Drop Upload & Move
+    // Drag and Drop Upload + Keyboard Activation
     const dropZone = document.getElementById('upload-drop-zone');
     if (dropZone) {
+      dropZone.addEventListener('click', () => document.getElementById('real-file-input')?.click());
+      dropZone.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          document.getElementById('real-file-input')?.click();
+        }
+      });
       dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
       dropZone.addEventListener('dragleave', () => { dropZone.classList.remove('drag-over'); });
       dropZone.addEventListener('drop', (e) => {
@@ -197,74 +253,69 @@ class FileManager {
         }
       });
     }
+
+    // Sortable details table headers via event delegation
+    document.getElementById('files-container')?.addEventListener('click', (e) => {
+      const th = e.target.closest('th[data-sort]');
+      if (th) this.setSort(th.dataset.sort);
+    });
   }
 
-  /* ── Keyboard Shortcuts (Windows Explorer standard) ──── */
+  setSearchQuery(query, syncGlobal = false) {
+    this.currentSearchQuery = (query || '').toLowerCase().trim();
+    const winSearch = document.getElementById('win-search-input');
+    const searchClear = document.getElementById('win-search-clear');
+    const globalSearch = document.getElementById('global-search-input');
+
+    if (winSearch && winSearch.value !== query) winSearch.value = query;
+    if (syncGlobal && globalSearch && globalSearch.value !== query) globalSearch.value = query;
+    if (searchClear) searchClear.style.display = this.currentSearchQuery ? 'flex' : 'none';
+    this.render();
+  }
+
+  /* ── Keyboard Shortcuts ──────────────────────────────── */
 
   bindKeyboardShortcuts() {
     window.addEventListener('keydown', (e) => {
-      // Don't trigger if user is typing in an input
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
         if (e.key === 'Escape') document.activeElement.blur();
         return;
       }
 
-      // Check if Explorer is visible
       const explorerPanel = document.getElementById('panel-explorer');
       if (!explorerPanel || !explorerPanel.classList.contains('active')) return;
 
-      // F2: Rename selected
       if (e.key === 'F2') {
         e.preventDefault();
         this.renameSelectedPrompt();
-      }
-      // Delete: Delete selected
-      else if (e.key === 'Delete' || (e.key === 'Backspace' && !e.altKey)) {
+      } else if (e.key === 'Delete' || (e.key === 'Backspace' && !e.altKey)) {
         e.preventDefault();
         this.deleteSelected();
-      }
-      // Ctrl+A: Select All
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
         e.preventDefault();
         this.selectAll();
-      }
-      // Ctrl+C: Copy
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
         e.preventDefault();
         this.copySelected();
-      }
-      // Ctrl+X: Cut
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x') {
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x') {
         e.preventDefault();
         this.cutSelected();
-      }
-      // Ctrl+V: Paste
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
         e.preventDefault();
         this.pasteClipboard();
-      }
-      // Alt+Enter: Properties
-      else if (e.altKey && e.key === 'Enter') {
+      } else if (e.altKey && e.key === 'Enter') {
         e.preventDefault();
         this.openPropertiesModal();
-      }
-      // Alt+Left: Back
-      else if (e.altKey && e.key === 'ArrowLeft') {
+      } else if (e.altKey && e.key === 'ArrowLeft') {
         e.preventDefault();
         this.navigateBack();
-      }
-      // Alt+Right: Forward
-      else if (e.altKey && e.key === 'ArrowRight') {
+      } else if (e.altKey && e.key === 'ArrowRight') {
         e.preventDefault();
         this.navigateForward();
-      }
-      // Alt+Up: Up folder
-      else if (e.altKey && e.key === 'ArrowUp') {
+      } else if (e.altKey && e.key === 'ArrowUp') {
         e.preventDefault();
         this.navigateUp();
-      }
-      // Enter: Open / Preview selected
-      else if (e.key === 'Enter' && this.selectedFileIds.size === 1) {
+      } else if (e.key === 'Enter' && this.selectedFileIds.size === 1) {
         e.preventDefault();
         const fileId = Array.from(this.selectedFileIds)[0];
         const file = storageEngine.getFiles().find(f => f.id === fileId);
@@ -316,6 +367,15 @@ class FileManager {
   }
 
   navigateToFolder(folderFile) {
+    if (this.currentSearchQuery) {
+      this.currentSearchQuery = '';
+      const winSearch = document.getElementById('win-search-input');
+      const globalSearch = document.getElementById('global-search-input');
+      const searchClear = document.getElementById('win-search-clear');
+      if (winSearch) winSearch.value = '';
+      if (globalSearch) globalSearch.value = '';
+      if (searchClear) searchClear.style.display = 'none';
+    }
     let parentPath = folderFile.path || '/';
     if (!parentPath.endsWith('/')) parentPath += '/';
     const nextPath = `${parentPath === '/' ? '/' : parentPath}${folderFile.name}/`;
@@ -340,14 +400,14 @@ class FileManager {
     if (!container) return;
 
     const parts = this.currentPath.split('/').filter(Boolean);
-    let html = `<span class="win-breadcrumb-item ${this.currentPath === '/' ? 'active' : ''}" onclick="fileManager.goToBreadcrumb('/')"><i class="ph ph-desktop"></i> This PC</span>`;
+    let html = `<button type="button" class="win-breadcrumb-item ${this.currentPath === '/' ? 'active' : ''}" data-path="/"><i class="ph ph-desktop" aria-hidden="true"></i> This PC</button>`;
 
     let accumulatedPath = '/';
     parts.forEach((part, index) => {
       accumulatedPath += part + '/';
       const isLast = index === parts.length - 1;
-      html += `<span class="win-breadcrumb-sep">›</span>
-               <span class="win-breadcrumb-item ${isLast ? 'active' : ''}" onclick="fileManager.goToBreadcrumb('${accumulatedPath}')">${part}</span>`;
+      html += `<span class="win-breadcrumb-sep" aria-hidden="true">›</span>
+               <button type="button" class="win-breadcrumb-item ${isLast ? 'active' : ''}" data-path="${escapeHtml(accumulatedPath)}">${escapeHtml(part)}</button>`;
     });
 
     container.innerHTML = html;
@@ -365,12 +425,10 @@ class FileManager {
   getFilteredAndSortedFiles() {
     let files = storageEngine.getFiles();
 
-    // 1. Provider Filter
     if (this.currentProviderFilter !== 'all') {
       files = files.filter(f => f.providerId === this.currentProviderFilter);
     }
 
-    // 2. Type Filter
     if (this.currentTypeFilter !== 'all') {
       if (this.currentTypeFilter === 'starred') {
         files = files.filter(f => f.starred);
@@ -381,15 +439,13 @@ class FileManager {
       }
     }
 
-    // 3. Search Filter
     if (this.currentSearchQuery) {
       files = files.filter(f =>
-        f.name.toLowerCase().includes(this.currentSearchQuery) ||
-        (f.tags && f.tags.some(t => t.toLowerCase().includes(this.currentSearchQuery)))
+        (f.name || '').toLowerCase().includes(this.currentSearchQuery) ||
+        (f.tags && f.tags.some(t => String(t).toLowerCase().includes(this.currentSearchQuery)))
       );
     }
 
-    // 4. Folder Path Filter (if not searching globally and in root or subfolder)
     if (!this.currentSearchQuery && this.currentTypeFilter === 'all') {
       const cur = this.currentPath.endsWith('/') ? this.currentPath : (this.currentPath + '/');
       files = files.filter(f => {
@@ -398,7 +454,6 @@ class FileManager {
       });
     }
 
-    // 5. Sort: Folders always on top (Windows style), then sort by selected field
     files.sort((a, b) => {
       const aIsFolder = a.type === 'folder' ? 1 : 0;
       const bIsFolder = b.type === 'folder' ? 1 : 0;
@@ -406,8 +461,8 @@ class FileManager {
 
       let valA, valB;
       if (this.sortField === 'name') {
-        valA = a.name.toLowerCase();
-        valB = b.name.toLowerCase();
+        valA = (a.name || '').toLowerCase();
+        valB = (b.name || '').toLowerCase();
       } else if (this.sortField === 'date') {
         valA = new Date(a.lastModified || 0).getTime();
         valB = new Date(b.lastModified || 0).getTime();
@@ -429,7 +484,7 @@ class FileManager {
 
   /* ── Selection & Action States ────────────────────────── */
 
-  selectFile(fileId, isMulti = false, isRange = false) {
+  selectFile(fileId, isMulti = false) {
     if (isMulti) {
       if (this.selectedFileIds.has(fileId)) this.selectedFileIds.delete(fileId);
       else this.selectedFileIds.add(fileId);
@@ -464,7 +519,7 @@ class FileManager {
   }
 
   highlightSelectedElements() {
-    document.querySelectorAll('.win-file-item, .win-files-table tr, .win-tile-item').forEach(el => {
+    document.querySelectorAll('.win-file-item, .win-files-table tbody tr, .win-tile-item').forEach(el => {
       const id = el.dataset.fileId;
       if (this.selectedFileIds.has(id)) el.classList.add('selected');
       else el.classList.remove('selected');
@@ -501,14 +556,14 @@ class FileManager {
     const selectedEl = document.getElementById('win-status-selected-count');
     const storageEl = document.getElementById('win-status-storage-info');
 
-    if (countEl) countEl.innerHTML = `<i class="ph ph-files"></i> ${files.length} item${files.length === 1 ? '' : 's'}`;
+    if (countEl) countEl.innerHTML = `<i class="ph ph-files" aria-hidden="true"></i> ${files.length} item${files.length === 1 ? '' : 's'}`;
 
     if (selectedEl) {
       if (this.selectedFileIds.size > 0) {
         let totalBytes = 0;
         files.filter(f => this.selectedFileIds.has(f.id)).forEach(f => totalBytes += (f.sizeBytes || 0));
         selectedEl.style.display = 'inline-flex';
-        selectedEl.innerHTML = `<i class="ph ph-check-square"></i> ${this.selectedFileIds.size} selected (${this.formatBytes(totalBytes)})`;
+        selectedEl.innerHTML = `<i class="ph ph-check-square" aria-hidden="true"></i> ${this.selectedFileIds.size} selected (${this.formatBytes(totalBytes)})`;
       } else {
         selectedEl.style.display = 'none';
       }
@@ -517,39 +572,43 @@ class FileManager {
     if (storageEl) {
       const providers = storageEngine.getProviders();
       let totalGB = 0, usedGB = 0;
-      providers.forEach(p => { totalGB += p.totalStorageGB || 0; usedGB += p.usedStorageGB || 0; });
-      storageEl.innerHTML = `<i class="ph ph-hard-drive"></i> ${usedGB.toFixed(2)} GB used / ${totalGB.toFixed(1)} GB total`;
+      providers.forEach(p => {
+        totalGB += parseFloat(p.totalStorageGB) || 0;
+        usedGB += parseFloat(p.usedStorageGB) || 0;
+      });
+      storageEl.innerHTML = `<i class="ph ph-hard-drive" aria-hidden="true"></i> ${usedGB.toFixed(2)} GB used / ${totalGB.toFixed(1)} GB total (Demo)`;
     }
   }
 
-  /* ── File Operations (Cut / Copy / Paste / Rename / Delete) ── */
+  /* ── File Operations ─────────────────────────────────── */
 
   cutSelected() {
     if (this.selectedFileIds.size === 0) return;
     this.clipboard = { action: 'cut', fileIds: Array.from(this.selectedFileIds) };
     this.updateActionRibbonState();
-    if (typeof app !== 'undefined') app.showToast(`✂ Cut ${this.selectedFileIds.size} item(s)`);
+    if (typeof app !== 'undefined') app.showToast(`Cut ${this.selectedFileIds.size} item(s)`);
   }
 
   copySelected() {
     if (this.selectedFileIds.size === 0) return;
     this.clipboard = { action: 'copy', fileIds: Array.from(this.selectedFileIds) };
     this.updateActionRibbonState();
-    if (typeof app !== 'undefined') app.showToast(`📋 Copied ${this.selectedFileIds.size} item(s)`);
+    if (typeof app !== 'undefined') app.showToast(`Copied ${this.selectedFileIds.size} item(s)`);
   }
 
-  pasteClipboard() {
+  async pasteClipboard() {
     if (!this.clipboard || !this.clipboard.fileIds?.length) return;
 
     if (this.clipboard.action === 'cut') {
       storageEngine.moveFiles(this.clipboard.fileIds, this.currentPath);
-      if (typeof app !== 'undefined') app.showToast(`📥 Moved ${this.clipboard.fileIds.length} item(s) to ${this.currentPath}`);
+      if (typeof app !== 'undefined') app.showToast(`Moved ${this.clipboard.fileIds.length} item(s) to ${this.currentPath}`);
       this.clipboard = null;
     } else {
       const files = storageEngine.getFiles();
-      this.clipboard.fileIds.forEach(id => {
+      for (const id of this.clipboard.fileIds) {
         const original = files.find(f => f.id === id);
         if (original) {
+          const blob = await storageEngine.getFileBlob(original.id);
           const clone = {
             ...original,
             id: 'file_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
@@ -557,10 +616,13 @@ class FileManager {
             path: this.currentPath,
             lastModified: new Date().toISOString()
           };
-          storageEngine.addFile(clone);
+          storageEngine.addFile(clone, blob);
         }
-      });
-      if (typeof app !== 'undefined') app.showToast(`📥 Pasted ${this.clipboard.fileIds.length} item(s)`);
+      }
+      if (typeof app !== 'undefined') {
+        app.populateTransferSelects();
+        app.showToast(`Pasted ${this.clipboard.fileIds.length} item(s)`);
+      }
     }
 
     this.render();
@@ -573,25 +635,35 @@ class FileManager {
     const file = storageEngine.getFiles().find(f => f.id === fileId);
     if (!file) return;
 
-    const newName = prompt('Enter new name:', file.name);
-    if (newName && newName.trim() && newName !== file.name) {
-      storageEngine.renameFile(fileId, newName.trim());
-      if (typeof app !== 'undefined') app.showToast(`Renamed to: ${newName.trim()}`);
-      this.render();
+    this._renameTargetId = fileId;
+    const modal = document.getElementById('win-rename-modal');
+    const input = document.getElementById('win-rename-input');
+    const errEl = document.getElementById('win-rename-error');
+    if (errEl) errEl.style.display = 'none';
+    if (input) input.value = file.name;
+    if (modal) {
+      modal.classList.add('active');
+      setTimeout(() => {
+        input?.focus();
+        input?.select();
+      }, 100);
     }
   }
 
   deleteSelected() {
     if (this.selectedFileIds.size === 0) return;
     const count = this.selectedFileIds.size;
-    if (confirm(`Are you sure you want to delete ${count} selected item${count === 1 ? '' : 's'}?`)) {
+    if (confirm(`Delete ${count} selected item${count === 1 ? '' : 's'}?`)) {
       this.selectedFileIds.forEach(id => storageEngine.deleteFile(id));
       this.selectedFileIds.clear();
+      this.activeContextMenuFile = null;
       this.updateActionRibbonState();
       this.render();
       if (typeof app !== 'undefined') {
         app.updateHeaderStorageStats();
-        app.showToast(`🗑 Deleted ${count} item(s)`);
+        app.populateTransferSelects();
+        ChartEngine.renderFileTypeBreakdown('file-type-breakdown-chart', storageEngine.getFiles());
+        app.showToast(`Deleted ${count} item(s)`);
       }
     }
   }
@@ -611,7 +683,7 @@ class FileManager {
     const input = document.getElementById('win-new-folder-name');
     if (input) input.value = 'New folder';
     document.getElementById('win-new-folder-modal')?.classList.add('active');
-    setTimeout(() => input?.focus(), 150);
+    setTimeout(() => input?.focus(), 100);
   }
 
   openPropertiesModal(file = null) {
@@ -620,21 +692,23 @@ class FileManager {
 
     this.activeContextMenuFile = targetFile;
 
-    document.getElementById('prop-title-name') && (document.getElementById('prop-title-name').textContent = `${targetFile.name} Properties`);
-    document.getElementById('prop-input-name') && (document.getElementById('prop-input-name').value = targetFile.name);
-    document.getElementById('prop-file-type') && (document.getElementById('prop-file-type').textContent = targetFile.type === 'folder' ? 'File Folder' : `${targetFile.type.toUpperCase()} File (${targetFile.name.split('.').pop() || ''})`);
-    document.getElementById('prop-file-location') && (document.getElementById('prop-file-location').textContent = targetFile.path || '/');
-    document.getElementById('prop-file-size') && (document.getElementById('prop-file-size').textContent = `${this.formatBytes(targetFile.sizeBytes)} (${(targetFile.sizeBytes || 0).toLocaleString()} bytes)`);
-    document.getElementById('prop-file-provider') && (document.getElementById('prop-file-provider').textContent = this.getProviderLabel(targetFile.providerId));
-    document.getElementById('prop-cloud-provider') && (document.getElementById('prop-cloud-provider').textContent = this.getProviderLabel(targetFile.providerId));
-    document.getElementById('prop-file-created') && (document.getElementById('prop-file-created').textContent = new Date(targetFile.lastModified || Date.now()).toLocaleString());
-    document.getElementById('prop-file-modified') && (document.getElementById('prop-file-modified').textContent = new Date(targetFile.lastModified || Date.now()).toLocaleString());
-    document.getElementById('prop-cloud-starred') && (document.getElementById('prop-cloud-starred').textContent = targetFile.starred ? 'Yes ⭐' : 'No');
-    document.getElementById('prop-detail-id') && (document.getElementById('prop-detail-id').textContent = targetFile.id);
-    document.getElementById('prop-detail-mime') && (document.getElementById('prop-detail-mime').textContent = targetFile.mimeType || 'application/octet-stream');
+    const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setText('prop-title-name', `${targetFile.name} Properties`);
+    const nameInput = document.getElementById('prop-input-name');
+    if (nameInput) nameInput.value = targetFile.name;
+    setText('prop-file-type', targetFile.type === 'folder' ? 'File Folder' : `${(targetFile.type || 'file').toUpperCase()} File (${targetFile.name.split('.').pop() || ''})`);
+    setText('prop-file-location', targetFile.path || '/');
+    setText('prop-file-size', `${this.formatBytes(targetFile.sizeBytes)} (${(targetFile.sizeBytes || 0).toLocaleString()} bytes)`);
+    setText('prop-file-provider', this.getProviderLabel(targetFile.providerId));
+    setText('prop-cloud-provider', this.getProviderLabel(targetFile.providerId));
+    setText('prop-file-created', new Date(targetFile.lastModified || Date.now()).toLocaleString());
+    setText('prop-file-modified', new Date(targetFile.lastModified || Date.now()).toLocaleString());
+    setText('prop-cloud-starred', targetFile.starred ? 'Yes' : 'No');
+    setText('prop-detail-id', targetFile.id);
+    setText('prop-detail-mime', targetFile.mimeType || 'application/octet-stream');
 
     const bigIcon = document.getElementById('prop-big-icon');
-    if (bigIcon) bigIcon.innerHTML = targetFile.type === 'folder' ? '📁' : this.getFileEmoji(targetFile.type);
+    if (bigIcon) bigIcon.textContent = targetFile.type === 'folder' ? '📁' : this.getFileEmoji(targetFile.type);
 
     document.getElementById('win-properties-modal')?.classList.add('active');
   }
@@ -654,11 +728,18 @@ class FileManager {
     const providers = storageEngine.getProviders();
 
     if (files.length === 0) {
+      const emptyTitle = this.currentSearchQuery
+        ? 'No matching files found'
+        : (this.currentTypeFilter === 'starred' ? 'No starred files yet' : 'This folder is empty');
+      const emptySub = this.currentSearchQuery
+        ? 'Try a different search term or clear your filter.'
+        : 'Drag and drop files here, create a folder, or connect a demo account.';
+      container.className = 'win-files-container';
       container.innerHTML = `
-        <div style="text-align: center; padding: 3.5rem 1.5rem; color: var(--text-dim);">
-          <i class="ph ph-folder-open" style="font-size: 3rem; color: var(--accent-cyan); opacity: 0.6; margin-bottom: 0.75rem;"></i>
-          <h3 style="font-size: 1.1rem; color: var(--text-main); margin-bottom: 0.35rem;">This folder is empty</h3>
-          <p style="font-size: 0.82rem;">Drag and drop files here, create a new folder, or upload files.</p>
+        <div class="state-box">
+          <i class="ph ph-folder-open" aria-hidden="true"></i>
+          <p class="state-box-title">${escapeHtml(emptyTitle)}</p>
+          <p class="state-box-text">${escapeHtml(emptySub)}</p>
         </div>
       `;
       return;
@@ -673,10 +754,10 @@ class FileManager {
         <table class="win-files-table">
           <thead>
             <tr>
-              <th onclick="fileManager.setSort('name')" style="width: 45%;">Name <i class="ph ph-caret-up-down"></i></th>
-              <th onclick="fileManager.setSort('date')">Date modified <i class="ph ph-caret-up-down"></i></th>
-              <th onclick="fileManager.setSort('type')">Type <i class="ph ph-caret-up-down"></i></th>
-              <th onclick="fileManager.setSort('size')">Size <i class="ph ph-caret-up-down"></i></th>
+              <th data-sort="name" style="width: 42%;">Name <i class="ph ph-caret-up-down" aria-hidden="true"></i></th>
+              <th data-sort="date">Date modified <i class="ph ph-caret-up-down" aria-hidden="true"></i></th>
+              <th data-sort="type">Type <i class="ph ph-caret-up-down" aria-hidden="true"></i></th>
+              <th data-sort="size">Size <i class="ph ph-caret-up-down" aria-hidden="true"></i></th>
               <th>Cloud Drive</th>
             </tr>
           </thead>
@@ -686,7 +767,6 @@ class FileManager {
         </table>
       `;
     } else {
-      // Tiles View
       container.className = 'win-files-container win-files-tiles';
       container.innerHTML = files.map(f => this.renderTileItem(f, providers)).join('');
     }
@@ -710,29 +790,32 @@ class FileManager {
     const isSelected = this.selectedFileIds.has(file.id);
     const provider = providers.find(p => p.id === file.providerId);
     const providerIcon = this.getProviderIcon(file.providerId);
-    const iconColor = this.getTypeColor(file.type);
+    const safeName = escapeHtml(file.name);
+    const safeId = escapeHtml(file.id);
+    const safeProviderName = escapeHtml(provider ? provider.name : 'Local Demo');
+    const safePreviewUrl = sanitizeUrl(file.previewUrl);
 
     let previewContent = '';
     if (isFolder) {
-      previewContent = `<i class="ph ph-folder-fill" style="color: #f59e0b; font-size: 3.2rem;"></i>`;
-    } else if (file.previewUrl) {
-      previewContent = `<img src="${file.previewUrl}" alt="${file.name}" loading="lazy" />`;
+      previewContent = `<i class="ph ph-folder-fill" style="color: var(--status-warning); font-size: 3rem;" aria-hidden="true"></i>`;
+    } else if (safePreviewUrl && file.type === 'image') {
+      previewContent = `<img src="${escapeHtml(safePreviewUrl)}" alt="${safeName}" loading="lazy" />`;
     } else {
-      previewContent = `<i class="${this.getTypeIcon(file.type)}" style="color: ${iconColor}; font-size: 2.8rem;"></i>`;
+      previewContent = `<i class="${this.getTypeIcon(file.type)}" style="color: ${this.getTypeColor(file.type)}; font-size: 2.5rem;" aria-hidden="true"></i>`;
     }
 
     return `
-      <div class="win-file-item ${isSelected ? 'selected' : ''}" data-file-id="${file.id}" draggable="true">
-        <div class="win-file-checkbox"><i class="ph ph-check"></i></div>
+      <div class="win-file-item ${isSelected ? 'selected' : ''}" data-file-id="${safeId}" draggable="true" tabindex="0" role="button" aria-label="${safeName}">
+        <div class="win-file-checkbox" aria-hidden="true"><i class="ph ph-check"></i></div>
         <div class="win-file-thumb">
           ${previewContent}
-          <div class="win-file-provider-badge" title="${provider ? provider.name : 'Cloud'}">${providerIcon}</div>
+          <div class="win-file-provider-badge" title="${safeProviderName}" aria-hidden="true">${providerIcon}</div>
         </div>
         <div class="win-file-meta">
-          <div class="win-file-name" title="${file.name}">${file.name}</div>
+          <div class="win-file-name" title="${safeName}">${safeName}</div>
           <div class="win-file-subtext">
             <span>${isFolder ? 'Folder' : this.formatBytes(file.sizeBytes)}</span>
-            <span>${file.starred ? '⭐' : ''}</span>
+            <span>${file.starred ? '★ Starred' : ''}</span>
           </div>
         </div>
       </div>
@@ -743,18 +826,26 @@ class FileManager {
     const isFolder = file.type === 'folder';
     const isSelected = this.selectedFileIds.has(file.id);
     const provider = providers.find(p => p.id === file.providerId);
-    const typeIcon = isFolder ? '<i class="ph ph-folder-fill" style="color: #f59e0b; font-size: 1.1rem;"></i>' : `<i class="${this.getTypeIcon(file.type)}" style="color: ${this.getTypeColor(file.type)};"></i>`;
+    const safeName = escapeHtml(file.name);
+    const safeId = escapeHtml(file.id);
+    const safeType = escapeHtml(isFolder ? 'File Folder' : (file.type || 'file'));
+    const safeProviderName = escapeHtml(provider ? provider.name : 'Local Browser Storage');
+    const typeIcon = isFolder
+      ? '<i class="ph ph-folder-fill" style="color: var(--status-warning); font-size: 1.1rem;" aria-hidden="true"></i>'
+      : `<i class="${this.getTypeIcon(file.type)}" style="color: ${this.getTypeColor(file.type)};" aria-hidden="true"></i>`;
 
     return `
-      <tr class="${isSelected ? 'selected' : ''}" data-file-id="${file.id}" draggable="true">
-        <td style="display: flex; align-items: center; gap: 0.5rem;">
-          ${typeIcon}
-          <span style="font-weight: 500; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${file.name}</span>
+      <tr class="${isSelected ? 'selected' : ''}" data-file-id="${safeId}" draggable="true" tabindex="0">
+        <td>
+          <div class="win-detail-name-cell">
+            ${typeIcon}
+            <span style="font-weight: 500; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${safeName}</span>
+          </div>
         </td>
         <td>${new Date(file.lastModified || Date.now()).toLocaleDateString()}</td>
-        <td style="text-transform: capitalize;">${isFolder ? 'File Folder' : file.type}</td>
+        <td style="text-transform: capitalize;">${safeType}</td>
         <td>${isFolder ? '-' : this.formatBytes(file.sizeBytes)}</td>
-        <td><span class="provider-pill" style="font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; background: var(--bg-tertiary);">${provider ? provider.name : 'Local Storage'}</span></td>
+        <td><span class="demo-pill">${safeProviderName}</span></td>
       </tr>
     `;
   }
@@ -763,17 +854,22 @@ class FileManager {
     const isFolder = file.type === 'folder';
     const isSelected = this.selectedFileIds.has(file.id);
     const provider = providers.find(p => p.id === file.providerId);
-    const typeIcon = isFolder ? '<i class="ph ph-folder-fill win-tile-icon" style="color: #f59e0b;"></i>' : `<i class="${this.getTypeIcon(file.type)} win-tile-icon" style="color: ${this.getTypeColor(file.type)};"></i>`;
+    const safeName = escapeHtml(file.name);
+    const safeId = escapeHtml(file.id);
+    const safeProviderName = escapeHtml(provider ? provider.name : 'Local Demo');
+    const typeIcon = isFolder
+      ? '<i class="ph ph-folder-fill win-tile-icon" style="color: var(--status-warning);" aria-hidden="true"></i>'
+      : `<i class="${this.getTypeIcon(file.type)} win-tile-icon" style="color: ${this.getTypeColor(file.type)};" aria-hidden="true"></i>`;
 
     return `
-      <div class="win-tile-item ${isSelected ? 'selected' : ''}" data-file-id="${file.id}" draggable="true">
+      <div class="win-tile-item ${isSelected ? 'selected' : ''}" data-file-id="${safeId}" draggable="true" tabindex="0" role="button" aria-label="${safeName}">
         ${typeIcon}
-        <div style="flex: 1; overflow: hidden;">
-          <div style="font-weight: 600; font-size: 0.85rem; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${file.name}</div>
-          <div style="font-size: 0.72rem; color: var(--text-dim); display: flex; gap: 0.5rem; margin-top: 2px;">
+        <div style="flex: 1; min-width: 0;">
+          <div class="win-file-name">${safeName}</div>
+          <div style="font-size: 0.75rem; color: var(--text-muted); display: flex; gap: 6px; margin-top: 2px;">
             <span>${isFolder ? 'Folder' : this.formatBytes(file.sizeBytes)}</span>
             <span>•</span>
-            <span>${provider ? provider.name : 'Cloud'}</span>
+            <span>${safeProviderName}</span>
           </div>
         </div>
       </div>
@@ -787,14 +883,22 @@ class FileManager {
       const file = storageEngine.getFiles().find(f => f.id === fileId);
       if (!file) return;
 
-      // Click: Single / Multi-select
       el.addEventListener('click', (e) => {
-        const isMulti = e.ctrlKey || e.metaKey || e.target.closest('.win-file-checkbox');
-        const isRange = e.shiftKey;
-        this.selectFile(fileId, isMulti, isRange);
+        const isMulti = e.ctrlKey || e.metaKey || Boolean(e.target.closest('.win-file-checkbox'));
+        this.selectFile(fileId, isMulti);
       });
 
-      // Double Click: Open Folder or Preview
+      el.addEventListener('keydown', (e) => {
+        if (e.key === ' ') {
+          e.preventDefault();
+          this.selectFile(fileId, e.ctrlKey || e.metaKey);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (file.type === 'folder') this.navigateToFolder(file);
+          else this.openPreviewModal(file);
+        }
+      });
+
       el.addEventListener('dblclick', (e) => {
         e.preventDefault();
         if (file.type === 'folder') {
@@ -804,7 +908,6 @@ class FileManager {
         }
       });
 
-      // Right Click: Windows Context Menu
       el.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -812,7 +915,6 @@ class FileManager {
         this.openContextMenu(e, file);
       });
 
-      // Drag and Drop (Reordering / Moving into folders)
       el.addEventListener('dragstart', (e) => {
         e.dataTransfer.setData('text/plain', fileId);
         e.dataTransfer.effectAllowed = 'move';
@@ -821,7 +923,7 @@ class FileManager {
       if (file.type === 'folder') {
         el.addEventListener('dragover', (e) => {
           e.preventDefault();
-          el.style.outline = '2px dashed var(--accent-cyan)';
+          el.style.outline = '2px dashed var(--accent)';
         });
         el.addEventListener('dragleave', () => { el.style.outline = ''; });
         el.addEventListener('drop', (e) => {
@@ -855,22 +957,24 @@ class FileManager {
     if (countVid) countVid.textContent = allFiles.filter(f => f.type === 'video').length;
     if (countStar) countStar.textContent = allFiles.filter(f => f.starred).length;
 
-    // Render Connected Cloud Drives list in Tree
     const drivesList = document.getElementById('win-tree-drives-list');
     if (drivesList) {
       const providers = storageEngine.getProviders();
       if (providers.length === 0) {
-        drivesList.innerHTML = `<div style="padding: 0.4rem 0.65rem; font-size: 0.75rem; color: var(--text-dim);">No drives connected</div>`;
+        drivesList.innerHTML = `<div style="padding: 8px 10px; font-size: 0.78rem; color: var(--text-muted);">No drives connected</div>`;
       } else {
         drivesList.innerHTML = providers.map(p => {
           const providerFiles = allFiles.filter(f => f.providerId === p.id);
           const isActive = this.currentProviderFilter === p.id;
+          const safeId = escapeHtml(p.id);
+          const safeName = escapeHtml(p.name);
+          const safeIcon = sanitizeIconClass(p.icon);
           return `
-            <div class="win-tree-node ${isActive ? 'active' : ''}" data-provider="${p.id}" data-type="all">
-              <i class="${p.icon || 'ph-cloud'}" style="color: ${p.color || 'var(--accent-cyan)'};"></i>
-              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${p.name}</span>
+            <button type="button" class="win-tree-node ${isActive ? 'active' : ''}" data-provider="${safeId}" data-type="all">
+              <i class="ph ${safeIcon}" aria-hidden="true"></i>
+              <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${safeName}</span>
               <span class="win-node-badge">${providerFiles.length}</span>
-            </div>
+            </button>
           `;
         }).join('');
       }
@@ -885,37 +989,77 @@ class FileManager {
     if (!menu) return;
 
     menu.style.left = `${Math.min(e.clientX, window.innerWidth - 220)}px`;
-    menu.style.top = `${Math.min(e.clientY, window.innerHeight - 260)}px`;
+    menu.style.top = `${Math.min(e.clientY, window.innerHeight - 200)}px`;
     menu.classList.add('show');
   }
 
-  openPreviewModal(file) {
-    const modal = document.getElementById('file-preview-modal');
+  async openPreviewModal(file) {
+    const modal = document.getElementById('preview-modal');
     if (!modal) return;
 
-    document.getElementById('preview-file-name') && (document.getElementById('preview-file-name').textContent = file.name);
-    document.getElementById('preview-file-meta') && (document.getElementById('preview-file-meta').textContent = `${this.formatBytes(file.sizeBytes)} • ${new Date(file.lastModified || Date.now()).toLocaleDateString()} • ${this.getProviderLabel(file.providerId)}`);
+    const titleEl = document.getElementById('preview-modal-title');
+    if (titleEl) titleEl.textContent = file.name;
 
     const body = document.getElementById('preview-modal-body');
-    if (body) {
-      if (file.type === 'image' && file.previewUrl) {
-        body.innerHTML = `<img src="${file.previewUrl}" alt="${file.name}" style="max-width: 100%; max-height: 60vh; border-radius: var(--radius-sm); object-fit: contain;" />`;
-      } else if (file.type === 'video' && file.previewUrl) {
-        body.innerHTML = `<video controls autoplay style="max-width: 100%; max-height: 60vh; border-radius: var(--radius-sm);"><source src="${file.previewUrl}" type="${file.mimeType || 'video/mp4'}">Your browser does not support HTML video.</video>`;
-      } else if (file.type === 'code') {
-        body.innerHTML = `<pre style="background: var(--bg-tertiary); padding: 1rem; border-radius: var(--radius-sm); font-family: monospace; font-size: 0.85rem; max-height: 60vh; overflow: auto; text-align: left;"><code>// Source Preview: ${file.name}\n// Provider: ${this.getProviderLabel(file.providerId)}\n\nconsole.log("OmniCloud connected file stream active.");</code></pre>`;
-      } else {
-        body.innerHTML = `
-          <div style="text-align: center; padding: 2rem;">
-            <i class="${this.getTypeIcon(file.type)}" style="font-size: 4rem; color: var(--accent-cyan); margin-bottom: 1rem;"></i>
-            <h4 style="color: var(--text-main); margin-bottom: 0.5rem;">${file.name}</h4>
-            <p style="color: var(--text-dim); font-size: 0.85rem;">Document ready for cloud synchronization and streaming.</p>
-          </div>
-        `;
-      }
+    if (!body) return;
+
+    const safeName = escapeHtml(file.name);
+    const metaLine = `${this.formatBytes(file.sizeBytes)} • ${new Date(file.lastModified || Date.now()).toLocaleDateString()} • ${escapeHtml(this.getProviderLabel(file.providerId))}`;
+
+    // Show loading state while checking IndexedDB blob
+    body.innerHTML = `
+      <div class="state-box state-box--loading">
+        <div class="state-spinner" aria-hidden="true"></div>
+        <p class="state-box-text">Loading preview...</p>
+      </div>
+    `;
+    modal.classList.add('active');
+
+    const blob = await storageEngine.getFileBlob(file.id);
+    let mediaUrl = sanitizeUrl(file.previewUrl);
+    if (blob && (file.type === 'image' || file.type === 'video' || file.type === 'audio')) {
+      mediaUrl = URL.createObjectURL(blob);
     }
 
-    modal.classList.add('active');
+    if (file.type === 'image' && mediaUrl) {
+      body.innerHTML = `
+        <div style="font-size: 0.8rem; color: var(--text-muted);">${metaLine}</div>
+        <div class="media-preview-container">
+          <img src="${escapeHtml(mediaUrl)}" alt="${safeName}" style="max-width: 100%; max-height: 55vh; object-fit: contain;" />
+        </div>
+      `;
+    } else if (file.type === 'video' && mediaUrl) {
+      body.innerHTML = `
+        <div style="font-size: 0.8rem; color: var(--text-muted);">${metaLine}</div>
+        <div class="media-preview-container">
+          <video controls style="max-width: 100%; max-height: 55vh;">
+            <source src="${escapeHtml(mediaUrl)}" type="${escapeHtml(file.mimeType || 'video/mp4')}">
+            Your browser does not support HTML video.
+          </video>
+        </div>
+      `;
+    } else if (file.type === 'code' || (blob && file.mimeType?.startsWith('text/'))) {
+      let textPreview = `// Demo Preview: ${file.name}\n// Provider: ${this.getProviderLabel(file.providerId)}`;
+      if (blob) {
+        try {
+          const raw = await blob.text();
+          textPreview = raw.slice(0, 4000);
+        } catch (e) {}
+      }
+      body.innerHTML = `
+        <div style="font-size: 0.8rem; color: var(--text-muted);">${metaLine}</div>
+        <pre class="code-preview"><code>${escapeHtml(textPreview)}</code></pre>
+      `;
+    } else {
+      body.innerHTML = `
+        <div style="font-size: 0.8rem; color: var(--text-muted);">${metaLine}</div>
+        <div class="state-box">
+          <i class="${this.getTypeIcon(file.type)}" aria-hidden="true"></i>
+          <p class="state-box-title">${safeName}</p>
+          <p class="state-box-text">${blob ? 'Stored locally in browser IndexedDB. Use Download to save a copy.' : 'Demo sample file placeholder (no binary file attached).'}</p>
+        </div>
+      `;
+    }
   }
 
   /* ── File Upload Processing ──────────────────────────── */
@@ -930,21 +1074,7 @@ class FileManager {
       if (f.type.startsWith('image/')) type = 'image';
       else if (f.type.startsWith('video/')) type = 'video';
       else if (f.type.startsWith('audio/')) type = 'audio';
-      else if (f.name.endsWith('.js') || f.name.endsWith('.html') || f.name.endsWith('.py') || f.name.endsWith('.css') || f.name.endsWith('.json')) type = 'code';
-
-      // If Python backend is connected, upload actual binary file to server
-      if (typeof api !== 'undefined' && api.isOnline) {
-        try {
-          const serverFile = await api.uploadFile(f, this.currentPath, providerId);
-          if (serverFile) {
-            serverFile._fromBackend = true;
-            storageEngine.addFile(serverFile, f);
-            continue;
-          }
-        } catch (err) {
-          console.warn('Backend upload failed, using local storage fallback:', err);
-        }
-      }
+      else if (f.name.match(/\.(js|html|py|css|json|ts|md|txt)$/i)) type = 'code';
 
       const fileObj = {
         id: 'upload_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
@@ -958,7 +1088,7 @@ class FileManager {
         encrypted: false,
         lastModified: new Date().toISOString(),
         tags: ['Uploaded', type],
-        previewUrl: f.type.startsWith('image/') ? URL.createObjectURL(f) : null
+        previewUrl: null
       };
 
       storageEngine.addFile(fileObj, f);
@@ -966,7 +1096,9 @@ class FileManager {
 
     if (typeof app !== 'undefined') {
       app.updateHeaderStorageStats();
-      app.showToast(`✅ Uploaded ${filesList.length} file(s) into ${this.currentPath}`);
+      app.populateTransferSelects();
+      ChartEngine.renderFileTypeBreakdown('file-type-breakdown-chart', storageEngine.getFiles());
+      app.showToast(`Uploaded ${filesList.length} file(s) to ${this.currentPath}`, 'success');
     }
     this.render();
   }
@@ -988,21 +1120,15 @@ class FileManager {
       image: 'ph-image',
       video: 'ph-video',
       audio: 'ph-music-note',
-      code: 'ph-code'
+      code: 'ph-code',
+      archive: 'ph-file-zip'
     };
     return `ph ${icons[type] || 'ph-file'}`;
   }
 
   getTypeColor(type) {
-    const colors = {
-      folder: '#f59e0b',
-      document: '#3b82f6',
-      image: '#10b981',
-      video: '#f43f5e',
-      audio: '#8b5cf6',
-      code: '#00f2fe'
-    };
-    return colors[type] || '#00f2fe';
+    if (type === 'folder') return 'var(--status-warning)';
+    return 'var(--accent-soft-text)';
   }
 
   getFileEmoji(type) {
@@ -1011,16 +1137,16 @@ class FileManager {
   }
 
   getProviderIcon(providerId) {
-    if (providerId?.includes('gdrive')) return '<i class="ph ph-google-logo" style="color: #4285f4;"></i>';
-    if (providerId?.includes('onedrive')) return '<i class="ph ph-windows-logo" style="color: #0078d4;"></i>';
-    if (providerId?.includes('dropbox')) return '<i class="ph ph-dropbox-logo" style="color: #0061ff;"></i>';
-    if (providerId?.includes('aws')) return '<i class="ph ph-amazon-logo" style="color: #ff9900;"></i>';
-    return '<i class="ph ph-hard-drive" style="color: var(--accent-cyan);"></i>';
+    if (providerId?.includes('gdrive')) return '<i class="ph ph-google-logo"></i>';
+    if (providerId?.includes('onedrive')) return '<i class="ph ph-windows-logo"></i>';
+    if (providerId?.includes('dropbox')) return '<i class="ph ph-dropbox-logo"></i>';
+    if (providerId?.includes('aws')) return '<i class="ph ph-amazon-logo"></i>';
+    return '<i class="ph ph-hard-drive"></i>';
   }
 
   getProviderLabel(providerId) {
     const p = storageEngine.getProviders().find(item => item.id === providerId);
-    return p ? p.name : 'Local Hard Drive';
+    return p ? p.name : 'Local Browser Storage (Demo)';
   }
 }
 

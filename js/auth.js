@@ -1,5 +1,5 @@
 /* ==========================================================================
-   OmniCloud — Built-in Sign-In / Sign-Up & Session Manager
+   OmniCloud — Demo Local Session Manager
    ========================================================================== */
 
 class AuthManager {
@@ -8,8 +8,6 @@ class AuthManager {
     this.currentUser = null;
   }
 
-  /* ── Session ─────────────────────────────────────────── */
-
   init() {
     const saved = localStorage.getItem(this.STORAGE_KEY);
     if (saved) {
@@ -17,7 +15,6 @@ class AuthManager {
       catch { this.currentUser = null; }
     }
 
-    // Default demo user when nothing is stored
     if (!this.currentUser) {
       this.currentUser = {
         name: 'Alex Dev',
@@ -36,10 +33,12 @@ class AuthManager {
   }
 
   signIn(email, password) {
-    if (!email || password.length < 1) return { ok: false, msg: 'Please enter a valid email and password.' };
+    if (!email || !email.includes('@') || password.length < 1) {
+      return { ok: false, msg: 'Please enter a valid email and demo password.' };
+    }
     const name = email.split('@')[0].replace(/[._-]/g, ' ')
-      .split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
-    const initials = name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
+      .split(' ').filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ') || 'Demo User';
+    const initials = name.split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() || 'DU';
     this.currentUser = { name, email, initials };
     this._save();
     this._updateUI();
@@ -47,9 +46,13 @@ class AuthManager {
   }
 
   signUp(name, email, password) {
-    if (!name || !email) return { ok: false, msg: 'Name and email are required.' };
-    if (password.length < 6) return { ok: false, msg: 'Password must be at least 6 characters.' };
-    const initials = name.trim().split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase() || 'OC';
+    if (!name || !email || !email.includes('@')) {
+      return { ok: false, msg: 'Name and a valid email address are required.' };
+    }
+    if (password.length < 6) {
+      return { ok: false, msg: 'Password must be at least 6 characters.' };
+    }
+    const initials = name.trim().split(' ').filter(Boolean).map(n => n[0]).join('').substring(0, 2).toUpperCase() || 'OC';
     this.currentUser = { name: name.trim(), email: email.trim(), initials };
     this._save();
     this._updateUI();
@@ -62,14 +65,11 @@ class AuthManager {
     this._updateUI();
   }
 
-  /* ── DOM helpers ─────────────────────────────────────── */
-
   _el(id) { return document.getElementById(id); }
 
   _updateUI() {
     const u = this.currentUser;
 
-    // Header avatar + name
     const avatarEl   = this._el('user-avatar');
     const nameEl     = this._el('user-name');
     const ddAvatar   = this._el('profile-dropdown-avatar');
@@ -91,56 +91,62 @@ class AuthManager {
       if (nameEl)    nameEl.textContent    = 'Sign In';
       if (ddAvatar)  ddAvatar.textContent  = '?';
       if (ddName)    ddName.textContent    = 'Guest';
-      if (ddEmail)   ddEmail.textContent   = 'Not signed in';
+      if (ddEmail)   ddEmail.textContent   = 'Not signed in (Demo)';
       if (pdSignin)  pdSignin.style.display  = '';
       if (pdSignout) pdSignout.style.display = 'none';
     }
   }
 
-  /* ── Event Wiring ────────────────────────────────────── */
-
   _bindEvents() {
-    /* --- Profile dropdown toggle --- */
     const profileBtn = this._el('user-profile-btn');
     const dropdown   = this._el('profile-dropdown');
+
+    const closeDropdown = () => {
+      dropdown?.classList.remove('open');
+      profileBtn?.setAttribute('aria-expanded', 'false');
+    };
 
     if (profileBtn && dropdown) {
       profileBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        dropdown.classList.toggle('open');
+        const isOpen = dropdown.classList.toggle('open');
+        profileBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
       });
-      document.addEventListener('click', () => dropdown.classList.remove('open'));
+      document.addEventListener('click', closeDropdown);
     }
 
-    /* --- Dropdown items --- */
-    const pdSignin  = this._el('pd-signin');
-    const pdSignout = this._el('pd-signout');
+    const pdSettings = this._el('pd-settings');
+    const pdSignin   = this._el('pd-signin');
+    const pdSignout  = this._el('pd-signout');
 
+    if (pdSettings) {
+      pdSettings.addEventListener('click', () => {
+        closeDropdown();
+        this._openModal('signin');
+      });
+    }
     if (pdSignin) {
       pdSignin.addEventListener('click', () => {
-        dropdown?.classList.remove('open');
+        closeDropdown();
         this._openModal('signin');
       });
     }
     if (pdSignout) {
       pdSignout.addEventListener('click', () => {
-        dropdown?.classList.remove('open');
+        closeDropdown();
         this.signOut();
-        // Show a quick toast if app is available
         if (typeof app !== 'undefined' && app.showToast) {
-          app.showToast('Signed out successfully.', 'info');
+          app.showToast('Signed out of demo session.', 'info');
         }
       });
     }
 
-    /* --- Auth Modal tabs --- */
     const tabSignin = this._el('auth-tab-signin');
     const tabSignup = this._el('auth-tab-signup');
 
     if (tabSignin) tabSignin.addEventListener('click', () => this._switchTab('signin'));
     if (tabSignup) tabSignup.addEventListener('click', () => this._switchTab('signup'));
 
-    /* --- Modal close buttons --- */
     const authModal = this._el('auth-modal');
     if (authModal) {
       authModal.querySelectorAll('.modal-close, .modal-cancel').forEach(el => {
@@ -151,14 +157,12 @@ class AuthManager {
       });
     }
 
-    /* --- Submit button --- */
     const submitBtn = this._el('auth-submit-btn');
     if (submitBtn) {
       submitBtn.addEventListener('click', () => this._handleSubmit());
     }
 
-    /* --- Enter key in inputs --- */
-    ['signin-email','signin-password','signup-name','signup-email','signup-password'].forEach(id => {
+    ['signin-email', 'signin-password', 'signup-name', 'signup-email', 'signup-password'].forEach(id => {
       const el = this._el(id);
       if (el) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') this._handleSubmit(); });
     });
@@ -171,7 +175,6 @@ class AuthManager {
     if (!modal) return;
     this._switchTab(tab);
     modal.classList.add('active');
-    // Focus first input
     setTimeout(() => {
       const firstInput = tab === 'signin' ? this._el('signin-email') : this._el('signup-name');
       if (firstInput) firstInput.focus();
@@ -181,8 +184,8 @@ class AuthManager {
   _switchTab(tab) {
     this._currentTab = tab;
 
-    const tabSignin  = this._el('auth-tab-signin');
-    const tabSignup  = this._el('auth-tab-signup');
+    const tabSignin   = this._el('auth-tab-signin');
+    const tabSignup   = this._el('auth-tab-signup');
     const panelSignin = this._el('auth-panel-signin');
     const panelSignup = this._el('auth-panel-signup');
     const label       = this._el('auth-submit-label');
@@ -190,21 +193,24 @@ class AuthManager {
 
     if (tab === 'signin') {
       tabSignin?.classList.add('active');
+      tabSignin?.setAttribute('aria-selected', 'true');
       tabSignup?.classList.remove('active');
+      tabSignup?.setAttribute('aria-selected', 'false');
       if (panelSignin) panelSignin.style.display = '';
       if (panelSignup) panelSignup.style.display = 'none';
-      if (label)     label.textContent     = 'Sign In';
-      if (titleText) titleText.textContent = 'Sign In to OmniCloud';
+      if (label)       label.textContent     = 'Sign In';
+      if (titleText)   titleText.textContent = 'Sign In to OmniCloud (Demo)';
     } else {
       tabSignup?.classList.add('active');
+      tabSignup?.setAttribute('aria-selected', 'true');
       tabSignin?.classList.remove('active');
+      tabSignin?.setAttribute('aria-selected', 'false');
       if (panelSignup) panelSignup.style.display = '';
       if (panelSignin) panelSignin.style.display = 'none';
-      if (label)     label.textContent     = 'Create Account';
-      if (titleText) titleText.textContent = 'Create Your Account';
+      if (label)       label.textContent     = 'Create Account';
+      if (titleText)   titleText.textContent = 'Create Demo Account';
     }
 
-    // Clear errors
     const errSignin = this._el('signin-error');
     const errSignup = this._el('signup-error');
     if (errSignin) errSignin.style.display = 'none';
@@ -218,7 +224,7 @@ class AuthManager {
       const result   = this.signIn(email, password);
       if (!result.ok) {
         const errEl = this._el('signin-error');
-        if (errEl) { errEl.textContent = result.msg; errEl.style.display = ''; }
+        if (errEl) { errEl.textContent = result.msg; errEl.style.display = 'block'; }
         return;
       }
     } else {
@@ -228,17 +234,16 @@ class AuthManager {
       const result   = this.signUp(name, email, password);
       if (!result.ok) {
         const errEl = this._el('signup-error');
-        if (errEl) { errEl.textContent = result.msg; errEl.style.display = ''; }
+        if (errEl) { errEl.textContent = result.msg; errEl.style.display = 'block'; }
         return;
       }
     }
 
-    // Close modal on success
     this._el('auth-modal')?.classList.remove('active');
 
     if (typeof app !== 'undefined' && app.showToast) {
-      const greeting = this._currentTab === 'signin' ? 'Welcome back' : 'Account created';
-      app.showToast(`${greeting}, ${this.currentUser?.name}! 🎉`, 'success');
+      const greeting = this._currentTab === 'signin' ? 'Signed in (demo)' : 'Demo account created';
+      app.showToast(`${greeting}: ${this.currentUser?.name}`, 'success');
     }
   }
 }

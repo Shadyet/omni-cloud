@@ -4,66 +4,80 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OmniCloud — Authenticating...</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
+    :root {
+      --bg: #F4F6FA;
+      --card: #FFFFFF;
+      --text: #172033;
+      --muted: #566175;
+      --border: #DDE2EA;
+      --accent: #1D4ED8;
+      --success: #15803D;
+      --error: #B91C1C;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0F172A;
+        --card: #17213A;
+        --text: #E8EDF7;
+        --muted: #A7B4CC;
+        --border: #263354;
+        --accent: #5EEAD4;
+        --success: #4ADE80;
+        --error: #F87171;
+      }
+    }
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      background: #0a0d14;
-      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
       display: flex;
       align-items: center;
       justify-content: center;
       min-height: 100vh;
+      padding: 16px;
       text-align: center;
     }
     .card {
-      background: #111625;
-      border: 1px solid rgba(0,242,254,0.2);
+      background-color: var(--card);
+      border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 2.5rem 2rem;
+      padding: 32px 24px;
       max-width: 380px;
-      width: 90%;
-      box-shadow: 0 0 40px rgba(0,242,254,0.08);
+      width: 100%;
     }
-    .logo { font-size: 2.5rem; margin-bottom: 1rem; }
-    h2 { font-size: 1.15rem; font-weight: 600; margin-bottom: 0.5rem; color: #00f2fe; }
-    p  { font-size: 0.85rem; color: #64748b; margin-bottom: 1.5rem; }
+    h1 { font-size: 1.125rem; font-weight: 700; margin-bottom: 8px; color: var(--text); }
+    p  { font-size: 0.875rem; color: var(--muted); line-height: 1.5; }
     .spinner {
-      width: 36px; height: 36px;
-      border: 3px solid rgba(0,242,254,0.15);
-      border-top-color: #00f2fe;
+      width: 32px; height: 32px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
-      margin: 0 auto 1.2rem;
+      margin: 0 auto 16px;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
-    .success { color: #10b981; }
-    .error   { color: #ff4757; }
+    .success { color: var(--success); }
+    .error   { color: var(--error); }
   </style>
 </head>
 <body>
-  <div class="card">
-    <div class="logo">☁️</div>
-    <div class="spinner" id="spinner"></div>
-    <h2 id="status-title">Authenticating...</h2>
-    <p  id="status-msg">Please wait while we complete your sign-in.</p>
-  </div>
+  <main class="card">
+    <div class="spinner" id="spinner" aria-hidden="true"></div>
+    <h1 id="status-title">Authenticating...</h1>
+    <p id="status-msg">Please wait while we complete your sign-in.</p>
+  </main>
 
   <script>
-    /**
-     * OAuth 2.0 Implicit / PKCE Callback Handler
-     *
-     * Supports:
-     *  - Implicit flow: token in URL hash (#access_token=...)
-     *  - Authorization Code + PKCE: code in URL query (?code=...)
-     *  - Error handling: ?error=...
-     */
     (function () {
       const title  = document.getElementById('status-title');
       const msg    = document.getElementById('status-msg');
       const spin   = document.getElementById('spinner');
 
-      // Parse both hash and query params
       const hash   = new URLSearchParams(window.location.hash.replace('#', ''));
       const params = new URLSearchParams(window.location.search);
 
@@ -89,9 +103,8 @@
       }
 
       if (accessToken) {
-        // Implicit flow — we already have the token
         spin.style.display = 'none';
-        title.textContent = 'Signed In Successfully!';
+        title.textContent = 'Signed In Successfully';
         title.className = 'success';
         msg.textContent = 'Importing your files... this window will close.';
         sendToOpener({ type: 'OMNICLOUD_OAUTH_TOKEN', access_token: accessToken, state });
@@ -100,8 +113,6 @@
       }
 
       if (code) {
-        // Authorization Code flow — for PKCE we'd exchange here, but since we're
-        // client-only we just pass the code to the opener and let it display instructions.
         spin.style.display = 'none';
         title.textContent = 'Code Received';
         title.className = 'success';
@@ -111,7 +122,6 @@
         return;
       }
 
-      // Nothing found — generic fallback
       spin.style.display = 'none';
       title.textContent = 'Nothing to Process';
       msg.textContent = 'No token or code was found in the redirect URL.';

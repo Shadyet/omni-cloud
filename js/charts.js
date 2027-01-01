@@ -1,5 +1,5 @@
 /* ==========================================================================
-   OmniCloud - Interactive SVG Analytics & Storage Breakdown Charts
+   OmniCloud - Clean SVG Analytics & Storage Breakdown Charts
    ========================================================================== */
 
 class ChartEngine {
@@ -8,59 +8,83 @@ class ChartEngine {
     if (!container) return;
 
     const connectedProviders = providers.filter(p => p.status === 'connected');
-    const totalGB = connectedProviders.reduce((acc, p) => acc + p.totalStorageGB, 0);
-    const usedGB = connectedProviders.reduce((acc, p) => acc + p.usedStorageGB, 0);
-    const usedPercentage = Math.round((usedGB / totalGB) * 100);
+    if (connectedProviders.length === 0) {
+      container.innerHTML = `
+        <div class="state-box" style="width: 100%; padding: 24px;">
+          <i class="ph ph-chart-donut" aria-hidden="true"></i>
+          <p class="state-box-title">No storage data yet</p>
+          <p class="state-box-text">Connect a demo cloud drive to preview storage distribution.</p>
+        </div>
+      `;
+      return;
+    }
 
-    // Calculate stroke SVG dash offsets
-    const size = 180;
+    const totalGB = connectedProviders.reduce((acc, p) => acc + (parseFloat(p.totalStorageGB) || 0), 0);
+    const usedGB = connectedProviders.reduce((acc, p) => acc + (parseFloat(p.usedStorageGB) || 0), 0);
+    const usedPercentage = totalGB > 0 ? Math.min(100, Math.round((usedGB / totalGB) * 100)) : 0;
+
+    const size = 176;
     const strokeWidth = 18;
     const radius = (size - strokeWidth) / 2;
     const circumference = 2 * Math.PI * radius;
 
     let strokeDashAccumulator = 0;
     let svgArcs = '';
+    const palette = ['var(--accent)', '#3B82F6', '#0D9488', '#D97706', '#6366F1'];
 
-    connectedProviders.forEach(p => {
-      const providerPercentage = p.usedStorageGB / totalGB;
+    const legendItems = connectedProviders.map((p, idx) => {
+      const pUsed = parseFloat(p.usedStorageGB) || 0;
+      const pTotal = parseFloat(p.totalStorageGB) || 0;
+      const providerPercentage = totalGB > 0 ? pUsed / totalGB : 0;
       const dashArray = providerPercentage * circumference;
       const strokeDashoffset = -strokeDashAccumulator;
       strokeDashAccumulator += dashArray;
+      const safeColor = palette[idx % palette.length];
+      const safeName = escapeHtml(p.name || 'Drive');
 
       svgArcs += `
-        <circle 
-          cx="${size/2}" 
-          cy="${size/2}" 
-          r="${radius}" 
-          fill="transparent" 
-          stroke="${p.color}" 
-          stroke-width="${strokeWidth}" 
-          stroke-dasharray="${dashArray} ${circumference - dashArray}" 
+        <circle
+          cx="${size / 2}"
+          cy="${size / 2}"
+          r="${radius}"
+          fill="transparent"
+          stroke="${safeColor}"
+          stroke-width="${strokeWidth}"
+          stroke-dasharray="${dashArray} ${Math.max(0, circumference - dashArray)}"
           stroke-dashoffset="${strokeDashoffset}"
-          style="transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);"
         >
-          <title>${p.name}: ${p.usedStorageGB} GB used</title>
+          <title>${safeName}: ${pUsed.toFixed(2)} GB used (demo)</title>
         </circle>
       `;
-    });
+
+      return `
+        <div class="donut-legend-item">
+          <span class="donut-legend-swatch" style="background-color: ${safeColor};"></span>
+          <span>${safeName} (${pUsed.toFixed(1)} / ${pTotal.toFixed(1)} GB)</span>
+        </div>
+      `;
+    }).join('');
 
     container.innerHTML = `
-      <div style="position: relative; display: inline-flex; align-items: center; justify-content: center;">
-        <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform: rotate(-90deg);">
-          <circle 
-            cx="${size/2}" 
-            cy="${size/2}" 
-            r="${radius}" 
-            fill="transparent" 
-            stroke="rgba(255,255,255,0.06)" 
-            stroke-width="${strokeWidth}"
-          />
-          ${svgArcs}
-        </svg>
-        <div style="position: absolute; text-align: center; display: flex; flex-direction: column; align-items: center;">
-          <span style="font-family: 'Outfit'; font-size: 1.6rem; font-weight: 800; line-height: 1;">${usedPercentage}%</span>
-          <span style="font-size: 0.7rem; color: var(--text-dim); font-weight: 600; text-transform: uppercase; margin-top: 2px;">Used Space</span>
+      <div class="donut-layout">
+        <div style="position: relative; display: inline-flex; align-items: center; justify-content: center;">
+          <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="transform: rotate(-90deg);" role="img" aria-label="Storage distribution donut chart: ${usedPercentage}% used">
+            <circle
+              cx="${size / 2}"
+              cy="${size / 2}"
+              r="${radius}"
+              fill="transparent"
+              stroke="var(--track-bg)"
+              stroke-width="${strokeWidth}"
+            />
+            ${svgArcs}
+          </svg>
+          <div style="position: absolute; text-align: center; display: flex; flex-direction: column; align-items: center;">
+            <span style="font-size: 1.5rem; font-weight: 700; line-height: 1; color: var(--text-main);">${usedPercentage}%</span>
+            <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 600; margin-top: 4px;">Used (Demo)</span>
+          </div>
         </div>
+        <div class="donut-legend">${legendItems}</div>
       </div>
     `;
   }
@@ -70,42 +94,53 @@ class ChartEngine {
     if (!container) return;
 
     const categories = {
-      document: { name: 'Documents & PDFs', color: '#4facfe', icon: 'ph-file-pdf', bytes: 0 },
-      video: { name: 'Videos & Media', color: '#ff4757', icon: 'ph-video', bytes: 0 },
-      image: { name: 'Photos & Graphics', color: '#10b981', icon: 'ph-image', bytes: 0 },
-      code: { name: 'Source Code & Scripts', color: '#8a2be2', icon: 'ph-code', bytes: 0 },
-      audio: { name: 'Music & Audio', color: '#f59e0b', icon: 'ph-music-notes', bytes: 0 },
-      archive: { name: 'Archives & Vaults', color: '#d9272e', icon: 'ph-lock-key', bytes: 0 }
+      document: { name: 'Documents & PDFs', icon: 'ph-file-pdf', bytes: 0 },
+      video: { name: 'Videos & Media', icon: 'ph-video', bytes: 0 },
+      image: { name: 'Photos & Graphics', icon: 'ph-image', bytes: 0 },
+      code: { name: 'Source Code & Scripts', icon: 'ph-code', bytes: 0 },
+      audio: { name: 'Music & Audio', icon: 'ph-music-notes', bytes: 0 },
+      archive: { name: 'Archives', icon: 'ph-file-zip', bytes: 0 }
     };
 
     let totalBytes = 0;
     files.forEach(f => {
-      totalBytes += f.sizeBytes || 0;
+      const sz = f.sizeBytes || 0;
+      totalBytes += sz;
       if (categories[f.type]) {
-        categories[f.type].bytes += f.sizeBytes || 0;
+        categories[f.type].bytes += sz;
       }
     });
 
-    if (totalBytes === 0) totalBytes = 1; // prevent divide by zero
+    if (files.length === 0) {
+      container.innerHTML = `
+        <div class="state-box" style="width: 100%; padding: 24px;">
+          <i class="ph ph-files" aria-hidden="true"></i>
+          <p class="state-box-title">No files indexed</p>
+          <p class="state-box-text">Upload a file or connect a demo account to view type breakdown.</p>
+        </div>
+      `;
+      return;
+    }
 
+    const denom = totalBytes > 0 ? totalBytes : 1;
     let html = '<div class="category-bars">';
     Object.values(categories).forEach(cat => {
-      const percentage = Math.round((cat.bytes / totalBytes) * 100);
+      const percentage = Math.round((cat.bytes / denom) * 100);
       const formattedSize = ChartEngine.formatBytes(cat.bytes);
 
       html += `
         <div class="category-bar-item">
           <div class="category-info">
             <div class="category-name">
-              <div class="category-icon" style="background: ${cat.color}20; color: ${cat.color}">
+              <div class="category-icon" aria-hidden="true">
                 <i class="ph ${cat.icon}"></i>
               </div>
               <span>${cat.name}</span>
             </div>
-            <div style="font-weight: 600;">${formattedSize} <span style="font-size: 0.75rem; color: var(--text-dim);">(${percentage}%)</span></div>
+            <div style="font-weight: 600;">${formattedSize} <span style="font-size: 0.78rem; color: var(--text-muted);">(${percentage}%)</span></div>
           </div>
-          <div class="progress-bar-container" style="height: 6px; background: rgba(255,255,255,0.06);">
-            <div class="progress-bar-fill" style="width: ${percentage}%; background: ${cat.color};"></div>
+          <div class="progress-bar-container">
+            <div class="progress-bar-fill" style="width: ${percentage}%;"></div>
           </div>
         </div>
       `;
