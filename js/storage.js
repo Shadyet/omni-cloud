@@ -1,5 +1,5 @@
 /* ==========================================================================
-   OmniCloud - Client Persistence Engine (LocalStorage + IndexedDB)
+   OmniCloud - Client State & Metadata Cache (No Fake Data)
    ========================================================================== */
 
 window.escapeHtml = function escapeHtml(value) {
@@ -20,14 +20,6 @@ window.sanitizeUrl = function sanitizeUrl(url) {
   return '';
 };
 
-window.sanitizeColor = function sanitizeColor(color, fallback = 'var(--accent)') {
-  if (typeof color !== 'string') return fallback;
-  const trimmed = color.trim();
-  if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(trimmed)) return trimmed;
-  if (/^var\(--[a-zA-Z0-9-]+\)$/.test(trimmed)) return trimmed;
-  return fallback;
-};
-
 window.sanitizeIconClass = function sanitizeIconClass(icon, fallback = 'ph-cloud') {
   if (typeof icon !== 'string') return fallback;
   const cleaned = icon.trim().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -36,61 +28,38 @@ window.sanitizeIconClass = function sanitizeIconClass(icon, fallback = 'ph-cloud
 
 class StorageManager {
   constructor() {
-    this.STORAGE_KEY_PROVIDERS = 'omnicloud_providers_v1';
-    this.STORAGE_KEY_FILES = 'omnicloud_files_v1';
-    this.STORAGE_KEY_TRANSFERS = 'omnicloud_transfers_v1';
-    this.STORAGE_KEY_SETTINGS = 'omnicloud_settings_v1';
-    this.dbName = 'OmniCloudDB';
-    this.dbVersion = 1;
-    this.db = null;
+    this.STORAGE_KEY_PROVIDERS = 'omnicloud_providers_v2';
+    this.STORAGE_KEY_FILES = 'omnicloud_files_v2';
+    this.STORAGE_KEY_TRANSFERS = 'omnicloud_transfers_v2';
   }
 
   async init() {
+    // Clean up legacy v1 mock keys if present
+    localStorage.removeItem('omnicloud_providers_v1');
+    localStorage.removeItem('omnicloud_files_v1');
+    localStorage.removeItem('omnicloud_transfers_v1');
+    localStorage.removeItem('omnicloud_auth_session_v1');
+
     if (localStorage.getItem(this.STORAGE_KEY_PROVIDERS) === null) {
-      localStorage.setItem(this.STORAGE_KEY_PROVIDERS, JSON.stringify(INITIAL_PROVIDERS));
+      localStorage.setItem(this.STORAGE_KEY_PROVIDERS, '[]');
     }
     if (localStorage.getItem(this.STORAGE_KEY_FILES) === null) {
-      localStorage.setItem(this.STORAGE_KEY_FILES, JSON.stringify(INITIAL_FILES));
+      localStorage.setItem(this.STORAGE_KEY_FILES, '[]');
     }
     if (localStorage.getItem(this.STORAGE_KEY_TRANSFERS) === null) {
-      localStorage.setItem(this.STORAGE_KEY_TRANSFERS, JSON.stringify(INITIAL_TRANSFERS));
+      localStorage.setItem(this.STORAGE_KEY_TRANSFERS, '[]');
     }
 
-    await this.initIndexedDB();
-  }
-
-  clearAllData() {
-    localStorage.setItem(this.STORAGE_KEY_FILES, JSON.stringify([]));
-    localStorage.setItem(this.STORAGE_KEY_TRANSFERS, JSON.stringify([]));
-    if (this.db) {
-      try {
-        const tx = this.db.transaction('fileBlobs', 'readwrite');
-        tx.objectStore('fileBlobs').clear();
-      } catch (e) {}
-    }
-  }
-
-  initIndexedDB() {
-    return new Promise((resolve) => {
-      try {
-        const request = indexedDB.open(this.dbName, this.dbVersion);
-        request.onupgradeneeded = (event) => {
-          const db = event.target.result;
-          if (!db.objectStoreNames.contains('fileBlobs')) {
-            db.createObjectStore('fileBlobs', { keyPath: 'id' });
-          }
-        };
-        request.onsuccess = (event) => {
-          this.db = event.target.result;
-          resolve();
-        };
-        request.onerror = () => {
-          resolve();
-        };
-      } catch (e) {
-        resolve();
+    // Mark any providers whose OAuth token has expired as disconnected
+    const providers = this.getProviders();
+    let changed = false;
+    providers.forEach(p => {
+      if (p.credentials?.expiresAt && Date.now() >= p.credentials.expiresAt && p.status === 'connected') {
+        p.status = 'disconnected';
+        changed = true;
       }
     });
+    if (changed) this.saveProviders(providers);
   }
 
   // --- Providers ---
@@ -107,7 +76,21 @@ class StorageManager {
     localStorage.setItem(this.STORAGE_KEY_PROVIDERS, JSON.stringify(providers));
   }
 
-  async addProvider(newProvider) {
+  getProvider(providerId) {
+    return this.getProviders().find(p => p.id === providerId) || null;
+  }
+
+  getValidToken(providerId) {
+    const p = this.getProvider(providerId);
+    if (!p || !p.credentials?.token) return null;
+    if (p.credentials.expiresAt && Date.now() >= p.credentials.expiresAt) {
+      this.updateProviderStatus(providerId, 'disconnected');
+      return null;
+    }
+    return p.credentials.token;
+  }
+
+  addProvider(newProvider) {
     const providers = this.getProviders();
     const existingIndex = providers.findIndex(p => p.id === newProvider.id);
     if (existingIndex >= 0) {
@@ -118,28 +101,29 @@ class StorageManager {
     this.saveProviders(providers);
   }
 
-  async deleteProvider(providerId) {
+  deleteProvider(providerId) {
     const providers = this.getProviders().filter(p => p.id !== providerId);
     this.saveProviders(providers);
-
-    const allFiles = this.getFiles();
-    const removedIds = allFiles.filter(f => f.providerId === providerId).map(f => f.id);
-    this.saveFiles(allFiles.filter(f => f.providerId !== providerId));
-
-    if (this.db && removedIds.length) {
-      try {
-        const tx = this.db.transaction('fileBlobs', 'readwrite');
-        const store = tx.objectStore('fileBlobs');
-        removedIds.forEach(id => store.delete(id));
-      } catch (e) {}
-    }
+    this.saveFiles(this.getFiles().filter(f => f.providerId !== providerId));
   }
 
-  async updateProviderStatus(id, status) {
+  updateProviderStatus(id, status) {
     const providers = this.getProviders();
     const target = providers.find(p => p.id === id);
     if (target) {
       target.status = status;
+      target.lastSync = new Date().toISOString();
+      this.saveProviders(providers);
+    }
+  }
+
+  updateProviderQuota(id, quota) {
+    const providers = this.getProviders();
+    const target = providers.find(p => p.id === id);
+    if (target && quota) {
+      target.totalStorageGB = quota.totalStorageGB;
+      target.usedStorageGB = quota.usedStorageGB;
+      target.unlimited = Boolean(quota.unlimited);
       target.lastSync = new Date().toISOString();
       this.saveProviders(providers);
     }
@@ -159,7 +143,12 @@ class StorageManager {
     localStorage.setItem(this.STORAGE_KEY_FILES, JSON.stringify(files));
   }
 
-  addFile(fileMetaData, fileBlob = null) {
+  replaceProviderFiles(providerId, providerFiles) {
+    const otherFiles = this.getFiles().filter(f => f.providerId !== providerId);
+    this.saveFiles([...providerFiles, ...otherFiles]);
+  }
+
+  addFile(fileMetaData) {
     const files = this.getFiles();
     const existingIndex = files.findIndex(f => f.id === fileMetaData.id);
     if (existingIndex >= 0) {
@@ -168,13 +157,6 @@ class StorageManager {
       files.unshift(fileMetaData);
     }
     this.saveFiles(files);
-
-    if (fileBlob && this.db) {
-      try {
-        const tx = this.db.transaction('fileBlobs', 'readwrite');
-        tx.objectStore('fileBlobs').put({ id: fileMetaData.id, blob: fileBlob });
-      } catch (e) {}
-    }
   }
 
   deleteFile(fileId) {
@@ -194,14 +176,6 @@ class StorageManager {
     }
 
     this.saveFiles(files.filter(f => !idsToDelete.has(f.id)));
-
-    if (this.db) {
-      try {
-        const tx = this.db.transaction('fileBlobs', 'readwrite');
-        const store = tx.objectStore('fileBlobs');
-        idsToDelete.forEach(id => store.delete(id));
-      } catch (e) {}
-    }
   }
 
   updateFile(fileId, updates) {
@@ -209,7 +183,6 @@ class StorageManager {
     const target = files.find(f => f.id === fileId);
     if (target) {
       Object.assign(target, updates);
-      target.lastModified = new Date().toISOString();
       this.saveFiles(files);
       return target;
     }
@@ -238,61 +211,6 @@ class StorageManager {
     return target;
   }
 
-  moveFiles(fileIds, targetPath, targetProviderId = null) {
-    const files = this.getFiles();
-    fileIds.forEach(id => {
-      const f = files.find(item => item.id === id);
-      if (f) {
-        f.path = targetPath;
-        if (targetProviderId) f.providerId = targetProviderId;
-        f.lastModified = new Date().toISOString();
-      }
-    });
-    this.saveFiles(files);
-  }
-
-  createFolder(folderName, currentPath = '/', providerId = 'local_disk') {
-    const newFolder = {
-      id: 'folder_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
-      name: folderName,
-      type: 'folder',
-      mimeType: 'application/vnd.google-apps.folder',
-      sizeBytes: 0,
-      providerId: providerId,
-      path: currentPath,
-      starred: false,
-      encrypted: false,
-      lastModified: new Date().toISOString(),
-      tags: ['Folder'],
-      previewUrl: null
-    };
-    this.addFile(newFolder);
-    return newFolder;
-  }
-
-  toggleStarFile(fileId) {
-    const files = this.getFiles();
-    const target = files.find(f => f.id === fileId);
-    if (target) {
-      target.starred = !target.starred;
-      this.saveFiles(files);
-    }
-  }
-
-  getFileBlob(fileId) {
-    return new Promise((resolve) => {
-      if (!this.db) return resolve(null);
-      try {
-        const tx = this.db.transaction('fileBlobs', 'readonly');
-        const request = tx.objectStore('fileBlobs').get(fileId);
-        request.onsuccess = () => resolve(request.result ? request.result.blob : null);
-        request.onerror = () => resolve(null);
-      } catch (e) {
-        resolve(null);
-      }
-    });
-  }
-
   // --- Transfers ---
 
   getTransfers() {
@@ -313,12 +231,13 @@ class StorageManager {
     this.saveTransfers(transfers);
   }
 
-  updateTransferProgress(id, progress, status = 'in_progress') {
+  updateTransferProgress(id, progress, status = 'in_progress', errorMsg = '') {
     const transfers = this.getTransfers();
     const target = transfers.find(t => t.id === id);
     if (target) {
       target.progress = progress;
       target.status = status;
+      if (errorMsg) target.error = errorMsg;
       this.saveTransfers(transfers);
     }
   }

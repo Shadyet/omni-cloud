@@ -1,19 +1,17 @@
 /* ==========================================================================
-   OmniCloud - Demo Cross-Cloud Transfer Queue
+   OmniCloud - Real Cross-Cloud Copy / Move Queue
+   Streams real bytes from source provider, uploads to destination, and deletes
+   the source item ONLY after confirmed copy + user move confirmation.
    ========================================================================== */
 
 class TransferEngine {
-  constructor() {
-    this.activeIntervals = {};
-  }
-
   init() {
-    // Mark any leftover in-progress transfers from a previous page session as interrupted
     const transfers = storageEngine.getTransfers();
     let changed = false;
     transfers.forEach(t => {
       if (t.status === 'in_progress') {
         t.status = 'interrupted';
+        t.error = 'Interrupted by page reload.';
         changed = true;
       }
     });
@@ -24,10 +22,9 @@ class TransferEngine {
   }
 
   bindEvents() {
-    const launchBtn = document.getElementById('launch-transfer-btn');
-    if (launchBtn) {
-      launchBtn.addEventListener('click', () => this.initiateTransferFromInputs());
-    }
+    document.getElementById('launch-transfer-btn')?.addEventListener('click', () => {
+      this.initiateTransferFromInputs();
+    });
 
     const fileSelect = document.getElementById('transfer-file-select');
     const sourceSelect = document.getElementById('transfer-source-select');
@@ -47,29 +44,31 @@ class TransferEngine {
     }
   }
 
-  initiateTransferFromInputs() {
+  async initiateTransferFromInputs() {
     const fileSelect = document.getElementById('transfer-file-select');
     const sourceSelect = document.getElementById('transfer-source-select');
     const destSelect = document.getElementById('transfer-dest-select');
+    const modeSelect = document.getElementById('transfer-mode-select');
 
     if (!fileSelect || !sourceSelect || !destSelect) return;
 
     const fileId = fileSelect.value;
-    const sourceProvider = sourceSelect.value;
-    const destProvider = destSelect.value;
+    const sourceProviderId = sourceSelect.value;
+    const destProviderId = destSelect.value;
+    const mode = modeSelect ? modeSelect.value : 'copy';
 
     if (!fileId) {
-      app.showToast('Please select a file to transfer.', 'warning');
+      app.showToast('Select a file to transfer.', 'warning');
       return;
     }
 
-    if (!sourceProvider || !destProvider) {
-      app.showToast('Connect at least two demo cloud accounts to transfer between providers.', 'warning');
+    if (!sourceProviderId || !destProviderId) {
+      app.showToast('Connect at least two cloud accounts to transfer between them.', 'warning');
       return;
     }
 
-    if (sourceProvider === destProvider) {
-      app.showToast('Source and destination providers must be different.', 'warning');
+    if (sourceProviderId === destProviderId) {
+      app.showToast('Source and destination accounts must be different.', 'warning');
       return;
     }
 
@@ -79,75 +78,121 @@ class TransferEngine {
       return;
     }
 
-    this.startTransfer(file, sourceProvider, destProvider);
+    if (mode === 'move') {
+      const ok = confirm(`Move "${file.name}"? It will be copied to the destination and deleted from the source only after the copy succeeds.`);
+      if (!ok) return;
+    }
+
+    await this.startTransfer(file, sourceProviderId, destProviderId, mode);
   }
 
-  startTransfer(file, sourceProvider, destProvider) {
+  async startTransfer(file, sourceProviderId, destProviderId, mode = 'copy') {
+    const srcToken = storageEngine.getValidToken(sourceProviderId);
+    const destToken = storageEngine.getValidToken(destProviderId);
+
+    if (!srcToken) {
+      app.handleAuthError(sourceProviderId, 'Source account login expired. Reconnect it before transferring.');
+      return;
+    }
+    if (!destToken) {
+      app.handleAuthError(destProviderId, 'Destination account login expired. Reconnect it before transferring.');
+      return;
+    }
+
+    const srcProvider = storageEngine.getProvider(sourceProviderId);
+    const destProvider = storageEngine.getProvider(destProviderId);
+    if (!srcProvider || !destProvider) return;
+
     const transferId = 'tr-' + Date.now();
-    const transferItem = {
+    storageEngine.addTransfer({
       id: transferId,
       fileName: file.name,
       fileId: file.id,
-      sourceProvider: sourceProvider,
-      destProvider: destProvider,
+      sourceProvider: sourceProviderId,
+      destProvider: destProviderId,
+      mode,
       sizeBytes: file.sizeBytes,
       progress: 0,
       status: 'in_progress',
-      timestamp: new Date().toISOString(),
-      speedMbps: (Math.random() * 40 + 20).toFixed(1)
-    };
-
-    storageEngine.addTransfer(transferItem);
-    app.showToast(`Demo transfer started: ${file.name}`);
+      phase: 'Downloading from source...',
+      timestamp: new Date().toISOString()
+    });
     this.renderQueue();
 
-    let progress = 0;
-    const interval = setInterval(async () => {
-      progress += Math.floor(Math.random() * 18) + 12;
-      if (progress >= 100) {
-        progress = 100;
-        clearInterval(interval);
-        delete this.activeIntervals[transferId];
+    const launchBtn = document.getElementById('launch-transfer-btn');
+    if (launchBtn) launchBtn.disabled = true;
 
-        storageEngine.updateTransferProgress(transferId, 100, 'completed');
-
-        const providers = storageEngine.getProviders();
-        const destP = providers.find(p => p.id === destProvider);
-        const existingBlob = await storageEngine.getFileBlob(file.id);
-
-        const transferredFile = {
-          ...file,
-          id: 'f-migrated-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
-          providerId: destProvider,
-          name: file.name,
-          lastModified: new Date().toISOString(),
-          tags: [...(file.tags || []), 'Transferred']
-        };
-
-        storageEngine.addFile(transferredFile, existingBlob);
-
-        if (destP) {
-          destP.fileCount = (destP.fileCount || 0) + 1;
-          const addedGB = (file.sizeBytes || 0) / 1073741824;
-          destP.usedStorageGB = parseFloat(((parseFloat(destP.usedStorageGB) || 0) + addedGB).toFixed(3));
-          storageEngine.saveProviders(providers);
-        }
-
-        app.showToast(`Demo transfer completed to ${destP ? destP.name : destProvider}.`, 'success');
-
-        app.renderProviders();
-        app.populateTransferSelects();
-        ChartEngine.renderStorageDonutChart('storage-donut-chart', storageEngine.getProviders());
-        ChartEngine.renderFileTypeBreakdown('file-type-breakdown-chart', storageEngine.getFiles());
-        fileManager.render();
-        app.updateHeaderStorageStats();
+    try {
+      // 1. Download real bytes from source (0% -> 50%)
+      let downloaded = null;
+      if (srcProvider.type === 'gdrive') {
+        downloaded = await cloudIntegrator.downloadGDriveFile(srcToken, file, (loaded, total) => {
+          const pct = total > 0 ? Math.min(49, Math.round((loaded / total) * 50)) : 25;
+          storageEngine.updateTransferProgress(transferId, pct, 'in_progress');
+          this.renderQueue();
+        });
       } else {
-        storageEngine.updateTransferProgress(transferId, progress, 'in_progress');
+        throw new CloudApiError(`${srcProvider.type} transfer is not enabled yet.`, 'NOT_IMPLEMENTED', 400);
       }
-      this.renderQueue();
-    }, 350);
 
-    this.activeIntervals[transferId] = interval;
+      // 2. Upload real bytes to destination (50% -> 99%)
+      const uploadFileObj = new File([downloaded.blob], downloaded.filename || file.name, {
+        type: downloaded.blob.type || file.mimeType || 'application/octet-stream'
+      });
+
+      let createdDestFile = null;
+      if (destProvider.type === 'gdrive') {
+        createdDestFile = await cloudIntegrator.uploadGDriveFile(destToken, uploadFileObj, 'root', destProviderId, (loaded, total) => {
+          const pct = total > 0 ? Math.min(99, 50 + Math.round((loaded / total) * 50)) : 75;
+          storageEngine.updateTransferProgress(transferId, pct, 'in_progress');
+          this.renderQueue();
+        });
+      } else {
+        throw new CloudApiError(`${destProvider.type} transfer is not enabled yet.`, 'NOT_IMPLEMENTED', 400);
+      }
+
+      if (!createdDestFile || !createdDestFile.driveId) {
+        throw new CloudApiError('Destination upload could not be confirmed.', 'API_ERROR', 500);
+      }
+
+      storageEngine.addFile(createdDestFile);
+
+      // 3. Delete source ONLY after confirmed copy when mode === 'move'
+      if (mode === 'move') {
+        if (srcProvider.type === 'gdrive') {
+          await cloudIntegrator.deleteGDriveFile(srcToken, file.driveId);
+        }
+        storageEngine.deleteFile(file.id);
+      }
+
+      storageEngine.updateTransferProgress(transferId, 100, 'completed');
+      app.showToast(
+        mode === 'move'
+          ? `Moved "${file.name}" to ${destProvider.name}.`
+          : `Copied "${file.name}" to ${destProvider.name}.`,
+        'success'
+      );
+
+      await app.refreshProviderQuota(destProviderId);
+      if (mode === 'move') await app.refreshProviderQuota(sourceProviderId);
+
+      app.renderProviders();
+      app.populateTransferSelects();
+      ChartEngine.renderStorageDonutChart('storage-donut-chart', storageEngine.getProviders());
+      ChartEngine.renderFileTypeBreakdown('file-type-breakdown-chart', storageEngine.getFiles());
+      fileManager.render();
+      app.updateHeaderStorageStats();
+    } catch (err) {
+      storageEngine.updateTransferProgress(transferId, 0, 'failed', err.message || 'Transfer failed.');
+      if (err.code === 'EXPIRED_TOKEN') {
+        app.showToast(err.message, 'error');
+      } else {
+        app.showToast(err.message || 'Transfer failed.', 'error');
+      }
+    } finally {
+      if (launchBtn) launchBtn.disabled = false;
+      this.renderQueue();
+    }
   }
 
   renderQueue() {
@@ -161,8 +206,8 @@ class TransferEngine {
       queueContainer.innerHTML = `
         <div class="state-box">
           <i class="ph ph-arrows-left-right" aria-hidden="true"></i>
-          <p class="state-box-title">No demo transfers yet</p>
-          <p class="state-box-text">Select a file and two providers on the left to simulate a cross-cloud transfer.</p>
+          <p class="state-box-title">No transfers yet</p>
+          <p class="state-box-text">Connect two cloud accounts and choose a file to copy or move.</p>
         </div>
       `;
       return;
@@ -179,15 +224,15 @@ class TransferEngine {
       const safeDestIcon = sanitizeIconClass(destP.icon);
       const pct = Math.max(0, Math.min(100, parseInt(t.progress, 10) || 0));
 
-      let statusHtml = `${pct}% (${escapeHtml(t.speedMbps)} MB/s demo)`;
+      let statusHtml = `${pct}%`;
       let statusCls = '';
       let fillCls = '';
       if (t.status === 'completed') {
-        statusHtml = '<i class="ph ph-check-circle" aria-hidden="true"></i> Completed (Demo)';
+        statusHtml = '<i class="ph ph-check-circle" aria-hidden="true"></i> Completed';
         statusCls = 'completed';
         fillCls = 'completed';
-      } else if (t.status === 'interrupted') {
-        statusHtml = 'Interrupted';
+      } else if (t.status === 'failed' || t.status === 'interrupted') {
+        statusHtml = escapeHtml(t.error || 'Failed');
         statusCls = 'interrupted';
       }
 

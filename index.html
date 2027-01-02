@@ -5,8 +5,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description"
-    content="OmniCloud - Unified Cloud Storage Demo Hub for managing Google Drive, Dropbox, OneDrive, AWS S3, and local demo files in one place.">
-  <title>OmniCloud | Unified Cloud Storage Demo</title>
+    content="OmniCloud - Unified Cloud Storage Hub for managing Google Drive, Dropbox, and OneDrive directly in the browser.">
+  <title>OmniCloud | Cloud Storage Hub</title>
 
   <script>
     (function () {
@@ -33,14 +33,18 @@
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 
   <!-- App Styles -->
-  <link rel="stylesheet" href="css/styles.css?v=6.0">
+  <link rel="stylesheet" href="css/styles.css?v=7.0">
+
+  <!-- Vercel Web Analytics -->
+  <script>
+    window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+  </script>
+  <script defer src="/_vercel/insights/script.js"></script>
 </head>
 
 <body>
 
   <div id="app">
-    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
-
     <!-- Desktop Full Sidebar / Tablet Slim Side Menu -->
     <aside class="sidebar" id="app-sidebar" aria-label="Main navigation">
       <div class="brand">
@@ -49,11 +53,8 @@
         </div>
         <div class="brand-text">
           <span class="brand-name">OmniCloud</span>
-          <span class="brand-badge">Demo Hub</span>
+          <span class="brand-badge">Cloud Hub</span>
         </div>
-        <button type="button" class="icon-btn sidebar-close-btn" id="sidebar-close-btn" aria-label="Close navigation">
-          <i class="ph ph-x" aria-hidden="true"></i>
-        </button>
       </div>
 
       <button type="button" class="btn quick-upload-btn w-100" onclick="document.getElementById('real-file-input').click()" aria-label="Upload file">
@@ -63,7 +64,7 @@
 
       <input type="file" id="real-file-input" style="display: none;" multiple aria-label="Choose files to upload" />
 
-      <div class="nav-section-title">Overview</div>
+      <div class="nav-section-title">Workspace</div>
       <ul class="nav nav-pills flex-column nav-list">
         <li>
           <button type="button" class="nav-item active" data-view="dashboard" aria-current="page">
@@ -79,7 +80,6 @@
               <i class="ph ph-folder-open" aria-hidden="true"></i>
               <span>All Files</span>
             </span>
-            <span class="badge nav-badge">Demo</span>
           </button>
         </li>
         <li>
@@ -90,10 +90,6 @@
             </span>
           </button>
         </li>
-      </ul>
-
-      <div class="nav-section-title">Management</div>
-      <ul class="nav nav-pills flex-column nav-list">
         <li>
           <button type="button" class="nav-item" data-view="accounts">
             <span class="nav-item-left">
@@ -102,27 +98,19 @@
             </span>
           </button>
         </li>
-        <li>
-          <button type="button" class="nav-item" data-view="security">
-            <span class="nav-item-left">
-              <i class="ph ph-shield-check" aria-hidden="true"></i>
-              <span>Security Vault</span>
-            </span>
-          </button>
-        </li>
       </ul>
 
       <!-- Sidebar Storage Widget -->
       <div class="sidebar-storage-widget card">
         <div class="storage-widget-header">
-          <span>Aggregate Storage (Demo)</span>
+          <span>Aggregate Storage</span>
           <i class="ph ph-database" aria-hidden="true"></i>
         </div>
         <div class="progress progress-bar-container">
           <div class="progress-bar progress-bar-fill" id="sidebar-storage-fill" style="width: 0%;"></div>
         </div>
         <div class="storage-widget-footer" id="sidebar-storage-text">
-          Calculating storage...
+          No account connected
         </div>
       </div>
     </aside>
@@ -131,56 +119,43 @@
     <div class="main-wrapper">
       <!-- Top Header -->
       <header class="top-header">
-        <button type="button" class="icon-btn mobile-menu-btn" id="mobile-menu-btn" aria-label="Open navigation">
-          <i class="ph ph-list" aria-hidden="true"></i>
-        </button>
-
         <div class="search-bar">
           <i class="ph ph-magnifying-glass" aria-hidden="true"></i>
-          <input type="search" id="global-search-input" placeholder="Search demo files across all connected drives..."
-            aria-label="Search demo files across all connected drives" />
+          <input type="search" id="global-search-input" placeholder="Search files across connected drives..."
+            aria-label="Search files across connected drives" />
         </div>
 
         <div class="header-actions">
-          <div class="backend-status-badge online" id="backend-status-badge" style="display:none" aria-hidden="true">
-            <span class="backend-status-dot" id="backend-status-dot"></span>
-            <span class="backend-status-text" id="backend-status-text">Local Demo</span>
-          </div>
-
           <button type="button" class="icon-btn" id="theme-toggle-btn" title="Toggle light or dark theme" aria-label="Toggle light or dark theme">
             <i class="ph ph-sun" aria-hidden="true"></i>
           </button>
 
-          <button type="button" class="icon-btn" id="notifications-btn" title="Demo notifications" aria-label="Demo notifications">
+          <button type="button" class="icon-btn" id="notifications-btn" title="Connection status" aria-label="Connection status">
             <i class="ph ph-bell" aria-hidden="true"></i>
-            <span class="notification-dot" aria-hidden="true"></span>
           </button>
 
           <button type="button" class="user-profile" id="user-profile-btn" title="Account menu"
             aria-haspopup="true" aria-expanded="false" aria-label="Account menu">
-            <div class="user-avatar" id="user-avatar">AD</div>
-            <span class="user-name" id="user-name">Alex Dev</span>
+            <div class="user-avatar" id="user-avatar">?</div>
+            <span class="user-name" id="user-name">Connect</span>
             <i class="ph ph-caret-down" aria-hidden="true"></i>
           </button>
 
           <!-- Profile Dropdown -->
           <div class="profile-dropdown" id="profile-dropdown" role="menu" aria-label="Account menu">
             <div class="profile-dropdown-header">
-              <div class="profile-dropdown-avatar" id="profile-dropdown-avatar">AD</div>
+              <div class="profile-dropdown-avatar" id="profile-dropdown-avatar">?</div>
               <div>
-                <div class="profile-dropdown-name" id="profile-dropdown-name">Alex Dev</div>
-                <div class="profile-dropdown-email" id="profile-dropdown-email">alex.dev@gmail.com</div>
+                <div class="profile-dropdown-name" id="profile-dropdown-name">No account connected</div>
+                <div class="profile-dropdown-email" id="profile-dropdown-email">Sign in with a cloud provider</div>
               </div>
             </div>
             <div class="profile-dropdown-divider"></div>
-            <button type="button" class="profile-dropdown-item" id="pd-settings" role="menuitem">
-              <i class="ph ph-gear" aria-hidden="true"></i> Account Settings
+            <button type="button" class="profile-dropdown-item" id="pd-signin" role="menuitem">
+              <i class="ph ph-plug" aria-hidden="true"></i> Connect Cloud Account
             </button>
-            <button type="button" class="profile-dropdown-item" id="pd-signin" role="menuitem" style="display:none;">
-              <i class="ph ph-sign-in" aria-hidden="true"></i> Sign In (Demo)
-            </button>
-            <button type="button" class="profile-dropdown-item danger" id="pd-signout" role="menuitem">
-              <i class="ph ph-sign-out" aria-hidden="true"></i> Sign Out
+            <button type="button" class="profile-dropdown-item danger" id="pd-signout" role="menuitem" style="display:none;">
+              <i class="ph ph-sign-out" aria-hidden="true"></i> Disconnect All
             </button>
           </div>
         </div>
@@ -197,26 +172,18 @@
                 <h1 class="section-title" id="dash-title">
                   <i class="ph ph-cloud" aria-hidden="true"></i>
                   Cloud Providers
-                  <span class="demo-pill">Demo data</span>
                 </h1>
-                <p class="section-subtitle">Simulated connection status and quota usage across your linked demo cloud accounts.</p>
+                <p class="section-subtitle">Live connection status and storage usage across your linked cloud accounts.</p>
               </div>
               <div class="section-header-actions">
-                <button type="button" class="btn btn-secondary" id="scan-drive-btn">
-                  <i class="ph ph-hard-drive" aria-hidden="true"></i> Scan Computer Drive
-                </button>
                 <button type="button" class="btn btn-primary" id="connect-provider-btn">
                   <i class="ph ph-plug" aria-hidden="true"></i> Connect Account
                 </button>
               </div>
             </div>
 
-            <!-- Provider Cards Container -->
-            <div class="provider-cards-container" id="provider-cards-container">
-              <!-- Dynamically populated -->
-            </div>
+            <div class="provider-cards-container" id="provider-cards-container"></div>
 
-            <!-- Analytics Dual Grid -->
             <div class="row g-3 g-lg-4">
               <div class="col-12 col-xl-7">
                 <div class="card glass-panel h-100">
@@ -224,11 +191,9 @@
                     <h2 class="section-title" style="font-size: 1.05rem;">
                       <i class="ph ph-chart-donut" aria-hidden="true"></i> Storage Distribution
                     </h2>
-                    <span class="chart-header-meta">Demo Provider Breakdown</span>
+                    <span class="chart-header-meta">By Connected Drive</span>
                   </div>
-                  <div class="chart-body" id="storage-donut-chart">
-                    <!-- Dynamic SVG Donut -->
-                  </div>
+                  <div class="chart-body" id="storage-donut-chart"></div>
                 </div>
               </div>
 
@@ -240,20 +205,17 @@
                     </h2>
                     <span class="chart-header-meta">Category Breakdown</span>
                   </div>
-                  <div class="chart-body" id="file-type-breakdown-chart">
-                    <!-- Dynamic Category Bars -->
-                  </div>
+                  <div class="chart-body" id="file-type-breakdown-chart"></div>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        <!-- Panel 2: All Files & Starred (Explorer) -->
+        <!-- Panel 2: All Files & Starred -->
         <section class="view-panel" id="panel-explorer" aria-label="All files and starred files">
           <div class="windows-explorer-window card">
 
-            <!-- Command Ribbon / Navigation Bar -->
             <div class="win-command-bar">
               <div class="win-nav-buttons">
                 <button type="button" class="win-icon-btn" id="win-btn-back" title="Back (Alt+Left)" aria-label="Back">
@@ -265,18 +227,17 @@
                 <button type="button" class="win-icon-btn" id="win-btn-up" title="Up to Parent Folder (Alt+Up)" aria-label="Up to parent folder">
                   <i class="ph ph-arrow-up" aria-hidden="true"></i>
                 </button>
-                <button type="button" class="win-icon-btn" id="win-btn-refresh" title="Refresh" aria-label="Refresh files">
+                <button type="button" class="win-icon-btn" id="win-btn-refresh" title="Sync from cloud" aria-label="Sync files from cloud">
                   <i class="ph ph-arrows-clockwise" aria-hidden="true"></i>
                 </button>
               </div>
 
-              <!-- Address Bar with Breadcrumbs -->
               <div class="win-address-bar-container">
                 <div class="win-address-bar" id="win-address-bar">
                   <i class="ph ph-folder" aria-hidden="true"></i>
                   <div class="win-breadcrumbs" id="win-breadcrumbs">
                     <button type="button" class="win-breadcrumb-item" data-path="/">
-                      <i class="ph ph-desktop" aria-hidden="true"></i> This PC
+                      <i class="ph ph-cloud" aria-hidden="true"></i> All Drives
                     </button>
                   </div>
                 </div>
@@ -285,7 +246,6 @@
                 </button>
               </div>
 
-              <!-- Explorer Search Box -->
               <div class="win-search-box">
                 <i class="ph ph-magnifying-glass" aria-hidden="true"></i>
                 <input type="search" id="win-search-input" placeholder="Search files &amp; folders..."
@@ -296,7 +256,6 @@
               </div>
             </div>
 
-            <!-- Action Ribbon -->
             <div class="win-action-ribbon">
               <div class="win-ribbon-group">
                 <button type="button" class="win-action-btn primary" id="win-btn-new-folder" title="New Folder">
@@ -336,7 +295,6 @@
 
               <div class="win-ribbon-divider" aria-hidden="true"></div>
 
-              <!-- Sort & View Controls -->
               <div class="win-ribbon-group" style="margin-left: auto;">
                 <div class="win-dropdown-wrapper">
                   <button type="button" class="win-action-btn" id="win-sort-dropdown-btn" aria-haspopup="true" aria-expanded="false">
@@ -373,10 +331,7 @@
               </div>
             </div>
 
-            <!-- 2-Pane Split Explorer -->
             <div class="win-explorer-body">
-
-              <!-- Left Sidebar: Quick Access, Starred & Drives -->
               <aside class="win-nav-tree-pane" id="win-nav-tree-pane" aria-label="Folders and drives">
                 <div class="win-tree-section">
                   <div class="win-tree-header"><i class="ph ph-star" aria-hidden="true"></i> Quick Access</div>
@@ -410,32 +365,25 @@
                 </div>
 
                 <div class="win-tree-section">
-                  <div class="win-tree-header"><i class="ph ph-cloud" aria-hidden="true"></i> Cloud &amp; Local Drives</div>
-                  <div class="win-tree-items" id="win-tree-drives-list">
-                    <!-- Populated dynamically -->
-                  </div>
+                  <div class="win-tree-header"><i class="ph ph-cloud" aria-hidden="true"></i> Connected Drives</div>
+                  <div class="win-tree-items" id="win-tree-drives-list"></div>
                 </div>
               </aside>
 
-              <!-- Right Main Pane: Files & Folders -->
               <div class="win-main-content-pane" id="win-main-content-pane">
                 <div class="win-drop-banner" id="upload-drop-zone" role="button" tabindex="0"
                   aria-label="Drag and drop files here or press Enter to upload">
                   <i class="ph ph-cloud-arrow-up" aria-hidden="true"></i>
                   <div>
                     <div style="font-weight: 600; font-size: 0.88rem;">Drag &amp; drop files here to upload</div>
-                    <div style="font-size: 0.78rem; color: var(--text-muted);">Stored locally in your browser (demo — not encrypted or uploaded to a remote server)</div>
+                    <div style="font-size: 0.78rem; color: var(--text-muted);">Files upload directly from your browser to your connected cloud provider</div>
                   </div>
                 </div>
 
-                <div id="files-container" class="win-files-container" tabindex="0" aria-label="Files list">
-                  <!-- Dynamically rendered -->
-                </div>
+                <div id="files-container" class="win-files-container" tabindex="0" aria-label="Files list"></div>
               </div>
-
             </div>
 
-            <!-- Status Bar -->
             <footer class="win-status-bar">
               <div class="win-status-left">
                 <span id="win-status-item-count"><i class="ph ph-files" aria-hidden="true"></i> 0 items</span>
@@ -450,7 +398,7 @@
           </div>
         </section>
 
-        <!-- Panel 3: Transfer Studio -->
+        <!-- Panel 3: Transfers -->
         <section class="view-panel" id="panel-transfers" aria-labelledby="transfers-title">
           <div class="dashboard-grid">
             <div class="section-header">
@@ -458,9 +406,8 @@
                 <h1 class="section-title" id="transfers-title">
                   <i class="ph ph-arrows-left-right" aria-hidden="true"></i>
                   Transfer Studio
-                  <span class="demo-pill">Demo</span>
                 </h1>
-                <p class="section-subtitle">Simulated file transfers between connected demo providers in browser storage.</p>
+                <p class="section-subtitle">Copy or move files between connected cloud accounts with live progress.</p>
               </div>
             </div>
 
@@ -468,38 +415,40 @@
               <div class="col-12 col-lg-6">
                 <div class="card transfer-source-box h-100">
                   <h2 class="section-title" style="font-size: 1.05rem;">
-                    <i class="ph ph-upload-simple" aria-hidden="true"></i> Transfer Pipeline Setup
+                    <i class="ph ph-upload-simple" aria-hidden="true"></i> Transfer Setup
                   </h2>
 
                   <div class="form-group">
-                    <label class="form-label" for="transfer-file-select">Select File to Transfer</label>
-                    <select class="form-select form-input" id="transfer-file-select">
-                      <!-- Populated dynamically -->
-                    </select>
+                    <label class="form-label" for="transfer-file-select">Select File</label>
+                    <select class="form-select form-input" id="transfer-file-select"></select>
                   </div>
 
                   <div class="row g-3">
                     <div class="col-12 col-sm-6">
                       <div class="form-group">
-                        <label class="form-label" for="transfer-source-select">Source Provider</label>
-                        <select class="form-select form-input" id="transfer-source-select">
-                          <!-- Populated dynamically -->
-                        </select>
+                        <label class="form-label" for="transfer-source-select">Source Account</label>
+                        <select class="form-select form-input" id="transfer-source-select"></select>
                       </div>
                     </div>
                     <div class="col-12 col-sm-6">
                       <div class="form-group">
-                        <label class="form-label" for="transfer-dest-select">Destination Provider</label>
-                        <select class="form-select form-input" id="transfer-dest-select">
-                          <!-- Populated dynamically -->
-                        </select>
+                        <label class="form-label" for="transfer-dest-select">Destination Account</label>
+                        <select class="form-select form-input" id="transfer-dest-select"></select>
                       </div>
                     </div>
                   </div>
 
+                  <div class="form-group">
+                    <label class="form-label" for="transfer-mode-select">Action</label>
+                    <select class="form-select form-input" id="transfer-mode-select">
+                      <option value="copy">Copy (keep source file)</option>
+                      <option value="move">Move (delete source only after copy succeeds)</option>
+                    </select>
+                  </div>
+
                   <div class="transfer-action-center mt-auto">
                     <button type="button" class="btn transfer-launch-btn" id="launch-transfer-btn">
-                      <i class="ph ph-paper-plane-right" aria-hidden="true"></i> Start Demo Transfer
+                      <i class="ph ph-paper-plane-right" aria-hidden="true"></i> Start Transfer
                     </button>
                   </div>
                 </div>
@@ -508,11 +457,9 @@
               <div class="col-12 col-lg-6">
                 <div class="card glass-panel h-100">
                   <h2 class="section-title mb-3" style="font-size: 1.05rem;">
-                    <i class="ph ph-queue" aria-hidden="true"></i> Active &amp; Completed Queue
+                    <i class="ph ph-queue" aria-hidden="true"></i> Transfer Queue
                   </h2>
-                  <div class="transfer-queue-list" id="transfer-queue-container">
-                    <!-- Populated dynamically -->
-                  </div>
+                  <div class="transfer-queue-list" id="transfer-queue-container"></div>
                 </div>
               </div>
             </div>
@@ -527,9 +474,8 @@
                 <h1 class="section-title" id="accounts-title">
                   <i class="ph ph-cloud-check" aria-hidden="true"></i>
                   Cloud Accounts
-                  <span class="demo-pill">Demo</span>
                 </h1>
-                <p class="section-subtitle">Manage demo cloud provider entries and simulated storage quotas stored locally in your browser.</p>
+                <p class="section-subtitle">Manage your connected OAuth cloud accounts and storage quotas.</p>
               </div>
               <button type="button" class="btn btn-primary" id="accounts-connect-btn">
                 <i class="ph ph-plus-circle" aria-hidden="true"></i> Connect Cloud Account
@@ -542,58 +488,14 @@
                   <tr>
                     <th scope="col">Provider Name</th>
                     <th scope="col">Account Identifier</th>
-                    <th scope="col">Region / Node</th>
+                    <th scope="col">Service</th>
                     <th scope="col">Quota Usage</th>
                     <th scope="col">Status</th>
                     <th scope="col" style="text-align: right;">Action</th>
                   </tr>
                 </thead>
-                <tbody id="accounts-table-body">
-                  <!-- Dynamically populated -->
-                </tbody>
+                <tbody id="accounts-table-body"></tbody>
               </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- Panel 5: Security Vault -->
-        <section class="view-panel" id="panel-security" aria-labelledby="security-title">
-          <div class="dashboard-grid">
-            <div class="section-header">
-              <div>
-                <h1 class="section-title" id="security-title">
-                  <i class="ph ph-shield-check" aria-hidden="true"></i>
-                  Security Vault
-                  <span class="demo-pill">Demo</span>
-                </h1>
-                <p class="section-subtitle">Sample screen only. This browser demo does not encrypt files or verify credentials.</p>
-              </div>
-            </div>
-
-            <div class="row g-3 g-lg-4">
-              <div class="col-12 col-lg-6">
-                <div class="card glass-panel h-100 d-flex flex-column gap-3">
-                  <h2 class="section-title" style="font-size: 1.05rem;">
-                    <i class="ph ph-lock-key" aria-hidden="true"></i> Encryption Status (Demo)
-                  </h2>
-                  <div class="modal-info-banner modal-info-banner--warning">
-                    Encryption is not implemented. Files are stored as plain browser objects in IndexedDB and localStorage. Do not store sensitive files here.
-                  </div>
-                </div>
-              </div>
-
-              <div class="col-12 col-lg-6">
-                <div class="card glass-panel h-100">
-                  <h2 class="section-title mb-3" style="font-size: 1.05rem;">
-                    <i class="ph ph-notebook" aria-hidden="true"></i> Sample Activity Log (Demo only)
-                  </h2>
-                  <ul class="list-unstyled mb-0 d-flex flex-column gap-2" style="font-size: 0.85rem; color: var(--text-muted);">
-                    <li><i class="ph ph-info" aria-hidden="true"></i> Sample entry: Security Vault preview viewed (no encryption active)</li>
-                    <li><i class="ph ph-info" aria-hidden="true"></i> Sample entry: Demo cross-provider transfer simulated in browser</li>
-                    <li><i class="ph ph-info" aria-hidden="true"></i> Sample entry: Local placeholder share link generated</li>
-                  </ul>
-                </div>
-              </div>
             </div>
           </div>
         </section>
@@ -619,16 +521,12 @@
         <i class="ph ph-cloud-check" aria-hidden="true"></i>
         <span>Accounts</span>
       </button>
-      <button type="button" class="mobile-bottom-nav-item" data-view="security">
-        <i class="ph ph-shield-check" aria-hidden="true"></i>
-        <span>Vault</span>
-      </button>
     </nav>
   </div>
 
   <!-- File Context Menu -->
   <div class="context-menu" id="file-context-menu" role="menu" aria-label="File actions">
-    <button type="button" class="context-item" id="ctx-share" role="menuitem"><i class="ph ph-share-network" aria-hidden="true"></i> Share Link (Demo)</button>
+    <button type="button" class="context-item" id="ctx-share" role="menuitem"><i class="ph ph-share-network" aria-hidden="true"></i> Share Link</button>
     <button type="button" class="context-item" id="ctx-download" role="menuitem"><i class="ph ph-download-simple" aria-hidden="true"></i> Download</button>
     <div class="context-divider"></div>
     <button type="button" class="context-item danger" id="ctx-delete" role="menuitem"><i class="ph ph-trash" aria-hidden="true"></i> Delete</button>
@@ -643,9 +541,7 @@
           <i class="ph ph-x" aria-hidden="true"></i>
         </button>
       </div>
-      <div class="modal-body" id="preview-modal-body">
-        <!-- Dynamic Preview Content -->
-      </div>
+      <div class="modal-body" id="preview-modal-body"></div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary modal-cancel">Close</button>
       </div>
@@ -654,127 +550,45 @@
 
   <!-- Modal 2: Connect Cloud Storage Window -->
   <div class="modal-overlay" id="add-provider-modal" role="dialog" aria-modal="true" aria-labelledby="add-provider-title">
-    <div class="modal-card" style="max-width: 480px;">
+    <div class="modal-card" style="max-width: 460px;">
       <div class="modal-header">
         <h3 class="modal-title" id="add-provider-title">
           <i class="ph ph-cloud" aria-hidden="true"></i>
-          Connect Cloud Storage (Demo)
-        </h3>
-        <button type="button" class="modal-close" aria-label="Close dialog">
-          <i class="ph ph-x" aria-hidden="true"></i>
-        </button>
-      </div>
-      <form id="add-provider-form">
-        <div class="modal-body">
-          <div class="form-group">
-            <label class="form-label" for="provider-type-select">Select Cloud Service</label>
-            <select class="form-select form-input" id="provider-type-select">
-              <option value="gdrive">Google Drive (15 GB Demo)</option>
-              <option value="dropbox">Dropbox (2 GB Demo)</option>
-              <option value="onedrive">Microsoft OneDrive (5 GB Demo)</option>
-              <option value="local_disk">Local Browser Storage (Demo)</option>
-              <option value="aws_s3">AWS S3 Bucket (Demo)</option>
-            </select>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" for="provider-name-input">Account Label</label>
-            <input type="text" class="form-control form-input" id="provider-name-input" value="Google Drive (My Account)"
-              placeholder="Account Name" />
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" for="provider-user-input">Account Identifier / Email</label>
-            <input type="text" class="form-control form-input" id="provider-user-input"
-              placeholder="e.g. user@gmail.com, myaccount@outlook.com, bucket-name" />
-          </div>
-
-          <!-- Demo Sign-In Button -->
-          <div id="cloud-signin-section">
-            <button type="button" id="oauth-popup-btn" class="oauth-provider-btn">
-              <span id="signin-provider-icon" class="oauth-provider-icon-circle">
-                <i class="ph ph-google-logo" id="oauth-popup-icon" aria-hidden="true"></i>
-              </span>
-              <span style="flex: 1;">
-                <span id="oauth-popup-label" style="display: block; font-size: 0.92rem; font-weight: 600;">Demo Google sign-in</span>
-                <span style="display: block; font-size: 0.76rem; color: var(--text-muted);">Simulated sign-in (no real account access)</span>
-              </span>
-              <i class="ph ph-arrow-right" aria-hidden="true"></i>
-            </button>
-
-            <div id="oauth-token-status" class="modal-info-banner modal-info-banner--success"
-              style="display: none; margin-top: 8px; align-items: center; gap: 8px;">
-              <i class="ph ph-check-circle" aria-hidden="true"></i>
-              <span id="oauth-token-status-text" style="font-weight: 600;">Demo account linked!</span>
-            </div>
-          </div>
-
-          <!-- Simulated Capacity Preview -->
-          <div class="quota-preview-box">
-            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px; flex-wrap: wrap;">
-              <span style="font-size: 0.84rem; font-weight: 600; display: inline-flex; align-items: center; gap: 6px;">
-                <i class="ph ph-gauge" aria-hidden="true"></i> Simulated Storage Allocation
-              </span>
-              <span id="quota-status-text" style="font-size: 0.76rem; color: var(--accent-soft-text); font-weight: 600;">Demo Quota</span>
-            </div>
-
-            <div class="quota-preview-grid">
-              <div class="quota-stat-cell">
-                <label class="form-label" for="provider-storage-input" style="font-size: 0.72rem;">Total Capacity (GB)</label>
-                <input type="number" step="0.1" class="quota-stat-input" id="provider-storage-input" value="15.0" readonly />
-              </div>
-              <div class="quota-stat-cell">
-                <label class="form-label" for="provider-used-input" style="font-size: 0.72rem;">Used Space (GB)</label>
-                <input type="number" step="0.01" class="quota-stat-input" id="provider-used-input" value="4.25" readonly />
-              </div>
-            </div>
-          </div>
-
-          <input type="hidden" id="provider-token-input" value="" />
-        </div>
-
-        <div class="modal-footer">
-          <button type="button" class="btn btn-secondary modal-cancel">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="connect-submit-btn">
-            <i class="ph ph-plug" aria-hidden="true"></i> <span id="connect-submit-label">Connect Demo Account</span>
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Modal: Firebase Setup (optional client config) -->
-  <div class="modal-overlay" id="firebase-setup-modal" role="dialog" aria-modal="true" aria-labelledby="firebase-modal-title">
-    <div class="modal-card" style="max-width: 500px;">
-      <div class="modal-header">
-        <h3 class="modal-title" id="firebase-modal-title">
-          <i class="ph ph-fire" aria-hidden="true"></i>
-          Firebase One-Time Setup
+          Connect Cloud Account
         </h3>
         <button type="button" class="modal-close" aria-label="Close dialog">
           <i class="ph ph-x" aria-hidden="true"></i>
         </button>
       </div>
       <div class="modal-body">
-        <div class="modal-info-banner">
-          <strong>Optional client setup:</strong> Paste your web project <code style="font-family: monospace;">firebaseConfig</code> object below to store it in local browser storage.
+        <div class="form-group">
+          <label class="form-label" for="provider-type-select">Cloud Provider</label>
+          <select class="form-select form-input" id="provider-type-select">
+            <option value="gdrive">Google Drive</option>
+          </select>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="firebase-config-input">Paste Firebase Config (JSON or SDK snippet)</label>
-          <textarea class="form-control form-input" id="firebase-config-input" rows="6" placeholder='{
-  "apiKey": "...",
-  "authDomain": "your-app.firebaseapp.com",
-  "projectId": "your-app"
-}' style="font-family: monospace; font-size: 0.82rem; resize: vertical;"></textarea>
-          <div id="firebase-config-error" class="form-error-msg"></div>
+          <label class="form-label" for="provider-name-input">Account Label (optional)</label>
+          <input type="text" class="form-control form-input" id="provider-name-input" value="Google Drive"
+            placeholder="e.g. Work Google Drive" />
         </div>
+
+        <button type="button" id="oauth-popup-btn" class="oauth-provider-btn">
+          <span class="oauth-provider-icon-circle">
+            <i class="ph ph-google-logo" id="oauth-popup-icon" aria-hidden="true"></i>
+          </span>
+          <span style="flex: 1;">
+            <span id="oauth-popup-label" style="display: block; font-size: 0.92rem; font-weight: 600;">Sign in with Google</span>
+            <span id="oauth-popup-sublabel" style="display: block; font-size: 0.76rem; color: var(--text-muted);">Uses official Google OAuth (no password stored)</span>
+          </span>
+          <i class="ph ph-arrow-right" aria-hidden="true"></i>
+        </button>
+
+        <div id="connect-error-msg" class="form-error-msg"></div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary modal-cancel">Cancel</button>
-        <button type="button" class="btn btn-primary" id="save-firebase-config-btn">
-          <i class="ph ph-floppy-disk" aria-hidden="true"></i> Save &amp; Activate
-        </button>
       </div>
     </div>
   </div>
@@ -784,16 +598,16 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3 class="modal-title" id="share-modal-title">
-          <i class="ph ph-share-network" aria-hidden="true"></i> Share Link (Demo)
+          <i class="ph ph-share-network" aria-hidden="true"></i> Share Link
         </h3>
         <button type="button" class="modal-close" aria-label="Close dialog">
           <i class="ph ph-x" aria-hidden="true"></i>
         </button>
       </div>
       <div class="modal-body">
-        <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0;">Demo placeholder URL only — this link is not hosted or shared externally.</p>
+        <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0;">Anyone with this Google Drive link can view this item.</p>
         <div class="form-group">
-          <label class="form-label" for="share-url-input">Demo Share URL</label>
+          <label class="form-label" for="share-url-input">Share URL</label>
           <input type="text" class="form-control form-input" id="share-url-input" readonly />
         </div>
       </div>
@@ -806,127 +620,7 @@
     </div>
   </div>
 
-  <!-- Modal 4: Cloud Provider Demo Sign-In Window -->
-  <div class="modal-overlay" id="oauth-modal" role="dialog" aria-modal="true" aria-labelledby="oauth-modal-title">
-    <div class="modal-card" style="max-width: 420px;">
-      <div class="modal-header">
-        <h3 class="modal-title" id="oauth-modal-title">
-          <i class="ph ph-google-logo" id="oauth-modal-header-icon" aria-hidden="true"></i>
-          Demo sign-in
-        </h3>
-        <button type="button" class="modal-close" aria-label="Close dialog">
-          <i class="ph ph-x" aria-hidden="true"></i>
-        </button>
-      </div>
-      <div class="modal-body">
-        <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0;">Continue to <strong>OmniCloud Demo</strong> (simulated local connection)</p>
-
-        <!-- Step 1: Email -->
-        <div id="oauth-step-1">
-          <div class="form-group" style="margin-bottom: 12px;">
-            <label class="form-label" for="oauth-email-input">Demo Email (not a real account)</label>
-            <input type="email" class="form-control form-input" id="oauth-email-input" placeholder="user.drive@gmail.com" />
-            <div id="oauth-email-error" class="form-error-msg"></div>
-          </div>
-          <div style="display: flex; flex-direction: column; gap: 8px;">
-            <button type="button" class="btn btn-primary w-100" id="oauth-next-btn">
-              Next <i class="ph ph-arrow-right" aria-hidden="true"></i>
-            </button>
-            <button type="button" class="btn btn-secondary w-100" id="oauth-quick-fill-btn">
-              <i class="ph ph-lightning" aria-hidden="true"></i> Quick Demo Sign-In
-            </button>
-          </div>
-        </div>
-
-        <!-- Step 3: Permissions Approval -->
-        <div id="oauth-step-3" style="display: none;">
-          <div class="modal-info-banner" style="margin-bottom: 12px;">
-            <div style="font-weight: 600; color: var(--text-main); margin-bottom: 8px;">
-              Demo permission preview (no real account access)
-            </div>
-            <ul style="list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.82rem;">
-              <li style="display: flex; align-items: center; gap: 8px;">
-                <i class="ph ph-check-circle" aria-hidden="true"></i>
-                <span>Load sample demo files &amp; folders in browser storage</span>
-              </li>
-              <li style="display: flex; align-items: center; gap: 8px;">
-                <i class="ph ph-check-circle" aria-hidden="true"></i>
-                <span>Display simulated cloud storage quota</span>
-              </li>
-            </ul>
-          </div>
-
-          <div style="display: flex; gap: 8px;">
-            <button type="button" class="btn btn-secondary modal-cancel" style="flex: 1;">Cancel</button>
-            <button type="button" class="btn btn-primary" id="oauth-allow-btn" style="flex: 1;">
-              <i class="ph ph-check" aria-hidden="true"></i> Allow &amp; Connect
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal 5: App Demo Sign In / Sign Up Window -->
-  <div class="modal-overlay" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title-text">
-    <div class="modal-card" style="max-width: 420px;">
-      <div class="modal-header">
-        <h3 class="modal-title" id="auth-modal-title">
-          <i class="ph ph-user-circle" aria-hidden="true"></i>
-          <span id="auth-modal-title-text">Sign In to OmniCloud (Demo)</span>
-        </h3>
-        <button type="button" class="modal-close" aria-label="Close dialog">
-          <i class="ph ph-x" aria-hidden="true"></i>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div class="modal-info-banner">
-          Demo local session stored in browser localStorage only. Credentials are not verified by a server.
-        </div>
-
-        <div class="auth-tabs" role="tablist">
-          <button type="button" class="auth-tab active" id="auth-tab-signin" role="tab" aria-selected="true">Sign In</button>
-          <button type="button" class="auth-tab" id="auth-tab-signup" role="tab" aria-selected="false">Create Account</button>
-        </div>
-
-        <div id="auth-panel-signin">
-          <div class="form-group" style="margin-bottom: 10px;">
-            <label class="form-label" for="signin-email">Email Address</label>
-            <input type="email" class="form-control form-input" id="signin-email" placeholder="your@email.com" />
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="signin-password">Password (demo only)</label>
-            <input type="password" class="form-control form-input" id="signin-password" placeholder="Any password" />
-          </div>
-          <div class="form-error-msg" id="signin-error"></div>
-        </div>
-
-        <div id="auth-panel-signup" style="display:none;">
-          <div class="form-group" style="margin-bottom: 10px;">
-            <label class="form-label" for="signup-name">Full Name</label>
-            <input type="text" class="form-control form-input" id="signup-name" placeholder="Alex Dev" />
-          </div>
-          <div class="form-group" style="margin-bottom: 10px;">
-            <label class="form-label" for="signup-email">Email Address</label>
-            <input type="email" class="form-control form-input" id="signup-email" placeholder="your@email.com" />
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="signup-password">Password (min 6 characters, demo only)</label>
-            <input type="password" class="form-control form-input" id="signup-password" placeholder="Min 6 characters" />
-          </div>
-          <div class="form-error-msg" id="signup-error"></div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary modal-cancel">Cancel</button>
-        <button type="button" class="btn btn-primary" id="auth-submit-btn">
-          <i class="ph ph-sign-in" aria-hidden="true"></i> <span id="auth-submit-label">Sign In</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal 6: File Properties Window -->
+  <!-- Modal 4: File Properties Window -->
   <div class="modal-overlay" id="win-properties-modal" role="dialog" aria-modal="true" aria-labelledby="prop-title-name">
     <div class="modal-card" style="max-width: 450px; padding: 0; overflow: hidden;">
       <div class="modal-header" style="padding: 16px 20px;">
@@ -941,7 +635,7 @@
 
       <div class="win-prop-tabs" role="tablist">
         <button type="button" class="win-prop-tab active" data-tab="general" role="tab">General</button>
-        <button type="button" class="win-prop-tab" data-tab="cloud" role="tab">Cloud &amp; Demo Info</button>
+        <button type="button" class="win-prop-tab" data-tab="cloud" role="tab">Cloud Info</button>
         <button type="button" class="win-prop-tab" data-tab="details" role="tab">Details</button>
       </div>
 
@@ -981,15 +675,6 @@
             <div class="win-prop-label">Cloud Provider:</div>
             <div class="win-prop-value" id="prop-cloud-provider">-</div>
 
-            <div class="win-prop-label">Storage Mode:</div>
-            <div class="win-prop-value">Local Browser Storage (Demo)</div>
-
-            <div class="win-prop-label">Encryption:</div>
-            <div class="win-prop-value" id="prop-cloud-encrypted">None (demo)</div>
-
-            <div class="win-prop-label">Permissions:</div>
-            <div class="win-prop-value">Demo placeholder</div>
-
             <div class="win-prop-label">Starred:</div>
             <div class="win-prop-value" id="prop-cloud-starred">No</div>
           </div>
@@ -997,14 +682,11 @@
 
         <div class="win-prop-tab-content" id="prop-tab-details" style="display: none;">
           <div class="win-prop-grid">
-            <div class="win-prop-label">File ID:</div>
+            <div class="win-prop-label">Drive ID:</div>
             <div class="win-prop-value" id="prop-detail-id" style="font-family: monospace; font-size: 0.78rem;">-</div>
 
             <div class="win-prop-label">MIME Type:</div>
             <div class="win-prop-value" id="prop-detail-mime" style="font-family: monospace; font-size: 0.78rem;">-</div>
-
-            <div class="win-prop-label">File Checksum:</div>
-            <div class="win-prop-value" id="prop-detail-hash" style="font-family: monospace; font-size: 0.78rem;">Not verified (demo)</div>
           </div>
         </div>
       </div>
@@ -1016,7 +698,7 @@
     </div>
   </div>
 
-  <!-- Modal 7: Create New Folder Window -->
+  <!-- Modal 5: Create New Folder Window -->
   <div class="modal-overlay" id="win-new-folder-modal" role="dialog" aria-modal="true" aria-labelledby="new-folder-modal-title">
     <div class="modal-card" style="max-width: 390px;">
       <div class="modal-header">
@@ -1042,7 +724,7 @@
     </div>
   </div>
 
-  <!-- Modal 8: Rename File/Folder Window -->
+  <!-- Modal 6: Rename File/Folder Window -->
   <div class="modal-overlay" id="win-rename-modal" role="dialog" aria-modal="true" aria-labelledby="rename-modal-title">
     <div class="modal-card" style="max-width: 390px;">
       <div class="modal-header">
@@ -1069,54 +751,15 @@
     </div>
   </div>
 
-  <!-- Modal 9: Legacy Info Window (kept for ID compatibility, styled consistently) -->
-  <div class="modal-overlay" id="backend-info-modal" role="dialog" aria-modal="true" aria-labelledby="backend-modal-title">
-    <div class="modal-card" style="max-width: 480px;">
-      <div class="modal-header">
-        <h3 class="modal-title" id="backend-modal-title">
-          <i class="ph ph-info" aria-hidden="true"></i> OmniCloud Demo Environment
-        </h3>
-        <button type="button" class="modal-close" aria-label="Close dialog">
-          <i class="ph ph-x" aria-hidden="true"></i>
-        </button>
-      </div>
-      <div class="modal-body">
-        <div class="modal-info-banner">
-          OmniCloud runs locally in the browser using localStorage and IndexedDB with no backend server.
-        </div>
-        <div class="win-prop-grid">
-          <div class="win-prop-label">Mode:</div>
-          <div class="win-prop-value" id="backend-modal-status">CLIENT DEMO</div>
-          <div class="win-prop-label">Runtime:</div>
-          <div class="win-prop-value" id="backend-modal-python">Browser HTML/CSS/JS</div>
-          <div class="win-prop-label">Endpoint:</div>
-          <div class="win-prop-value" id="backend-modal-url">None (client-only)</div>
-          <div class="win-prop-label">Storage:</div>
-          <div class="win-prop-value" id="backend-modal-db">localStorage + IndexedDB</div>
-          <div class="win-prop-label">Uploads:</div>
-          <div class="win-prop-value" id="backend-modal-uploads">Browser IndexedDB</div>
-          <div class="win-prop-label">Uptime:</div>
-          <div class="win-prop-value" id="backend-modal-uptime">Session active</div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" id="backend-test-ping-btn" style="display:none;">Check</button>
-        <button type="button" class="btn btn-primary modal-close">Close</button>
-      </div>
-    </div>
-  </div>
-
   <!-- Toast Container -->
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
   <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="js/mockData.js"></script>
-  <script src="js/auth.js"></script>
-  <script src="js/firebaseAuth.js"></script>
-  <script src="js/googleAuth.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/googleAuth.js"></script>
   <script src="js/charts.js"></script>
   <script src="js/cloudIntegrator.js"></script>
   <script src="js/fileManager.js"></script>

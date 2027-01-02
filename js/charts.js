@@ -13,7 +13,7 @@ class ChartEngine {
         <div class="state-box" style="width: 100%; padding: 24px;">
           <i class="ph ph-chart-donut" aria-hidden="true"></i>
           <p class="state-box-title">No storage data yet</p>
-          <p class="state-box-text">Connect a demo cloud drive to preview storage distribution.</p>
+          <p class="state-box-text">Connect Google Drive to view real storage distribution.</p>
         </div>
       `;
       return;
@@ -53,7 +53,7 @@ class ChartEngine {
           stroke-dasharray="${dashArray} ${Math.max(0, circumference - dashArray)}"
           stroke-dashoffset="${strokeDashoffset}"
         >
-          <title>${safeName}: ${pUsed.toFixed(2)} GB used (demo)</title>
+          <title>${safeName}: ${pUsed.toFixed(2)} GB used</title>
         </circle>
       `;
 
@@ -81,7 +81,7 @@ class ChartEngine {
           </svg>
           <div style="position: absolute; text-align: center; display: flex; flex-direction: column; align-items: center;">
             <span style="font-size: 1.5rem; font-weight: 700; line-height: 1; color: var(--text-main);">${usedPercentage}%</span>
-            <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 600; margin-top: 4px;">Used (Demo)</span>
+            <span style="font-size: 0.72rem; color: var(--text-muted); font-weight: 600; margin-top: 4px;">Used Space</span>
           </div>
         </div>
         <div class="donut-legend">${legendItems}</div>
@@ -116,7 +116,7 @@ class ChartEngine {
         <div class="state-box" style="width: 100%; padding: 24px;">
           <i class="ph ph-files" aria-hidden="true"></i>
           <p class="state-box-title">No files indexed</p>
-          <p class="state-box-text">Upload a file or connect a demo account to view type breakdown.</p>
+          <p class="state-box-text">Connect Google Drive or upload a file to view type breakdown.</p>
         </div>
       `;
       return;

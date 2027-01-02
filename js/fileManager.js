@@ -1,5 +1,5 @@
 /* ==========================================================================
-   OmniCloud - File Explorer Manager (Grid / Details / Tiles + Starred)
+   OmniCloud - Real Cloud File Explorer (Stage 1: Google Drive)
    ========================================================================== */
 
 class FileManager {
@@ -17,6 +17,9 @@ class FileManager {
     this.sortOrder = 'asc';
     this.activeContextMenuFile = null;
     this._renameTargetId = null;
+    this._searchDebounce = null;
+    this._remoteSearchResults = null;
+    this._isBusy = false;
   }
 
   init() {
@@ -25,10 +28,49 @@ class FileManager {
     this.render();
   }
 
+  /* ── Helpers ──────────────────────────────────────────── */
+
+  _getTargetProviderId() {
+    if (this.currentProviderFilter !== 'all') return this.currentProviderFilter;
+    const connected = storageEngine.getProviders().filter(p => p.status === 'connected');
+    return connected[0]?.id || storageEngine.getProviders()[0]?.id || null;
+  }
+
+  _getCurrentParentDriveId(providerId) {
+    if (this.currentPath === '/') return 'root';
+    const files = storageEngine.getFiles();
+    const folder = files.find(f => {
+      if (f.providerId !== providerId || f.type !== 'folder') return false;
+      const base = (f.path || '/').endsWith('/') ? (f.path || '/') : (f.path + '/');
+      return `${base}${f.name}/` === this.currentPath;
+    });
+    return folder?.driveId || 'root';
+  }
+
+  _requireValidToken(providerId) {
+    const token = storageEngine.getValidToken(providerId);
+    if (!token) {
+      if (typeof app !== 'undefined') {
+        app.handleAuthError(providerId, 'Google Drive session expired. Please reconnect your account.');
+      }
+      return null;
+    }
+    return token;
+  }
+
+  _handleCloudError(err, providerId) {
+    if (err?.code === 'EXPIRED_TOKEN') {
+      if (typeof app !== 'undefined') app.handleAuthError(providerId, err.message);
+      return;
+    }
+    if (typeof app !== 'undefined') {
+      app.showToast(err?.message || 'Cloud operation failed.', 'error');
+    }
+  }
+
   /* ── Event Bindings ───────────────────────────────────── */
 
   bindEvents() {
-    // View Switcher (Grid / Details / Tiles)
     document.querySelectorAll('.win-view-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.win-view-btn').forEach(b => b.classList.remove('active'));
@@ -38,28 +80,21 @@ class FileManager {
       });
     });
 
-    // Navigation Buttons
     document.getElementById('win-btn-back')?.addEventListener('click', () => this.navigateBack());
     document.getElementById('win-btn-forward')?.addEventListener('click', () => this.navigateForward());
     document.getElementById('win-btn-up')?.addEventListener('click', () => this.navigateUp());
-    document.getElementById('win-btn-refresh')?.addEventListener('click', () => {
-      this.render();
-      if (typeof app !== 'undefined') app.showToast('Files refreshed');
-    });
+    document.getElementById('win-btn-refresh')?.addEventListener('click', () => this.refreshFromCloud());
 
-    // Breadcrumb delegated clicks
     document.getElementById('win-breadcrumbs')?.addEventListener('click', (e) => {
       const crumb = e.target.closest('[data-path]');
       if (crumb) this.goToBreadcrumb(crumb.dataset.path);
     });
 
-    // Copy Path Button
     document.getElementById('win-btn-copy-path')?.addEventListener('click', () => {
       navigator.clipboard?.writeText(this.currentPath);
       if (typeof app !== 'undefined') app.showToast(`Copied path: ${this.currentPath}`);
     });
 
-    // Explorer Search Input
     const searchInput = document.getElementById('win-search-input');
     const searchClear = document.getElementById('win-search-clear');
     if (searchInput) {
@@ -73,7 +108,6 @@ class FileManager {
       });
     }
 
-    // Sort Dropdown
     const sortBtn = document.getElementById('win-sort-dropdown-btn');
     const sortMenu = document.getElementById('win-sort-menu');
     if (sortBtn && sortMenu) {
@@ -105,14 +139,12 @@ class FileManager {
       });
     }
 
-    // Global click closes dropdowns & context menus
     document.addEventListener('click', () => {
       sortMenu?.classList.remove('show');
       sortBtn?.setAttribute('aria-expanded', 'false');
       document.getElementById('file-context-menu')?.classList.remove('show');
     });
 
-    // Left Navigation Tree Click Handler (All Files, Starred, Categories, Drives)
     const navTree = document.getElementById('win-nav-tree-pane');
     if (navTree) {
       navTree.addEventListener('click', (e) => {
@@ -133,7 +165,6 @@ class FileManager {
       });
     }
 
-    // Action Ribbon Buttons
     document.getElementById('win-btn-new-folder')?.addEventListener('click', () => this.openNewFolderModal());
     document.getElementById('win-btn-cut')?.addEventListener('click', () => this.cutSelected());
     document.getElementById('win-btn-copy')?.addEventListener('click', () => this.copySelected());
@@ -144,17 +175,32 @@ class FileManager {
     document.getElementById('win-btn-download')?.addEventListener('click', () => this.downloadSelected());
     document.getElementById('win-btn-properties')?.addEventListener('click', () => this.openPropertiesModal());
 
-    // New Folder Dialog Submit
+    // Create Folder on Cloud Provider
     const newFolderInput = document.getElementById('win-new-folder-name');
     const createFolderBtn = document.getElementById('win-create-folder-submit-btn');
-    const submitNewFolder = () => {
-      const folderName = newFolderInput ? newFolderInput.value.trim() : 'New folder';
-      if (folderName) {
-        const providerId = this.currentProviderFilter !== 'all' ? this.currentProviderFilter : 'local_disk';
-        storageEngine.createFolder(folderName, this.currentPath, providerId);
+    const submitNewFolder = async () => {
+      const folderName = newFolderInput ? newFolderInput.value.trim() : '';
+      if (!folderName) return;
+      const providerId = this._getTargetProviderId();
+      if (!providerId) {
+        app?.showToast('Connect a Google Drive account first.', 'warning');
+        return;
+      }
+      const token = this._requireValidToken(providerId);
+      if (!token) return;
+
+      if (createFolderBtn) createFolderBtn.disabled = true;
+      try {
+        const parentDriveId = this._getCurrentParentDriveId(providerId);
+        const created = await cloudIntegrator.createGDriveFolder(token, folderName, parentDriveId, providerId, this.currentPath);
+        storageEngine.addFile(created);
         document.getElementById('win-new-folder-modal')?.classList.remove('active');
-        if (typeof app !== 'undefined') app.showToast(`Created folder: ${folderName}`, 'success');
+        app?.showToast(`Created folder: ${folderName}`, 'success');
         this.render();
+      } catch (err) {
+        this._handleCloudError(err, providerId);
+      } finally {
+        if (createFolderBtn) createFolderBtn.disabled = false;
       }
     };
     createFolderBtn?.addEventListener('click', submitNewFolder);
@@ -165,10 +211,10 @@ class FileManager {
       }
     });
 
-    // Rename Modal Submit
+    // Rename on Cloud Provider
     const renameInput = document.getElementById('win-rename-input');
     const renameSubmitBtn = document.getElementById('win-rename-submit-btn');
-    const submitRename = () => {
+    const submitRename = async () => {
       const errEl = document.getElementById('win-rename-error');
       const newName = renameInput ? renameInput.value.trim() : '';
       if (!newName) {
@@ -180,15 +226,34 @@ class FileManager {
         return;
       }
       if (errEl) errEl.style.display = 'none';
-      if (this._renameTargetId) {
-        storageEngine.renameFile(this._renameTargetId, newName);
-        if (typeof app !== 'undefined') {
-          app.populateTransferSelects();
-          app.showToast(`Renamed to: ${newName}`, 'success');
-        }
+
+      const targetFile = storageEngine.getFiles().find(f => f.id === this._renameTargetId);
+      if (!targetFile) return;
+      if (newName === targetFile.name) {
+        document.getElementById('win-rename-modal')?.classList.remove('active');
+        return;
       }
-      document.getElementById('win-rename-modal')?.classList.remove('active');
-      this.render();
+
+      const token = this._requireValidToken(targetFile.providerId);
+      if (!token) return;
+
+      if (renameSubmitBtn) renameSubmitBtn.disabled = true;
+      try {
+        await cloudIntegrator.renameGDriveFile(token, targetFile.driveId, newName);
+        storageEngine.renameFile(targetFile.id, newName);
+        document.getElementById('win-rename-modal')?.classList.remove('active');
+        app?.populateTransferSelects();
+        app?.showToast(`Renamed to: ${newName}`, 'success');
+        this.render();
+      } catch (err) {
+        if (errEl) {
+          errEl.textContent = err.message || 'Rename failed.';
+          errEl.style.display = 'block';
+        }
+        this._handleCloudError(err, targetFile.providerId);
+      } finally {
+        if (renameSubmitBtn) renameSubmitBtn.disabled = false;
+      }
     };
     renameSubmitBtn?.addEventListener('click', submitRename);
     renameInput?.addEventListener('keydown', (e) => {
@@ -209,22 +274,28 @@ class FileManager {
       });
     });
 
-    document.getElementById('prop-save-btn')?.addEventListener('click', () => {
+    document.getElementById('prop-save-btn')?.addEventListener('click', async () => {
       if (this.activeContextMenuFile) {
+        const file = this.activeContextMenuFile;
         const newName = document.getElementById('prop-input-name')?.value.trim();
-        if (newName && newName !== this.activeContextMenuFile.name) {
-          storageEngine.renameFile(this.activeContextMenuFile.id, newName);
-          if (typeof app !== 'undefined') {
-            app.populateTransferSelects();
-            app.showToast(`Renamed to: ${newName}`, 'success');
+        if (newName && newName !== file.name) {
+          const token = this._requireValidToken(file.providerId);
+          if (!token) return;
+          try {
+            await cloudIntegrator.renameGDriveFile(token, file.driveId, newName);
+            storageEngine.renameFile(file.id, newName);
+            app?.populateTransferSelects();
+            app?.showToast(`Renamed to: ${newName}`, 'success');
+            this.render();
+          } catch (err) {
+            this._handleCloudError(err, file.providerId);
+            return;
           }
-          this.render();
         }
       }
       document.getElementById('win-properties-modal')?.classList.remove('active');
     });
 
-    // File Upload Handler
     const fileUploadInput = document.getElementById('real-file-input');
     if (fileUploadInput) {
       fileUploadInput.addEventListener('change', (e) => {
@@ -233,7 +304,6 @@ class FileManager {
       });
     }
 
-    // Drag and Drop Upload + Keyboard Activation
     const dropZone = document.getElementById('upload-drop-zone');
     if (dropZone) {
       dropZone.addEventListener('click', () => document.getElementById('real-file-input')?.click());
@@ -254,11 +324,49 @@ class FileManager {
       });
     }
 
-    // Sortable details table headers via event delegation
     document.getElementById('files-container')?.addEventListener('click', (e) => {
       const th = e.target.closest('th[data-sort]');
       if (th) this.setSort(th.dataset.sort);
     });
+  }
+
+  async refreshFromCloud() {
+    const providers = storageEngine.getProviders().filter(p => p.status === 'connected');
+    if (providers.length === 0) {
+      app?.showToast('Connect a Google Drive account first.', 'warning');
+      return;
+    }
+
+    this._isBusy = true;
+    this.render();
+    let refreshed = 0;
+
+    for (const p of providers) {
+      const token = this._requireValidToken(p.id);
+      if (!token) continue;
+      try {
+        const [quota, files] = await Promise.all([
+          cloudIntegrator.fetchGDriveQuota(token),
+          cloudIntegrator.fetchGDriveFiles(token, p.id)
+        ]);
+        quota.fileCount = files.length;
+        storageEngine.updateProviderQuota(p.id, quota);
+        storageEngine.updateProviderStatus(p.id, 'connected');
+        storageEngine.replaceProviderFiles(p.id, files);
+        refreshed++;
+      } catch (err) {
+        this._handleCloudError(err, p.id);
+      }
+    }
+
+    this._isBusy = false;
+    app?.renderProviders();
+    app?.populateTransferSelects();
+    app?.updateHeaderStorageStats();
+    ChartEngine.renderStorageDonutChart('storage-donut-chart', storageEngine.getProviders());
+    ChartEngine.renderFileTypeBreakdown('file-type-breakdown-chart', storageEngine.getFiles());
+    this.render();
+    if (refreshed > 0) app?.showToast('Synced latest files from Google Drive.', 'success');
   }
 
   setSearchQuery(query, syncGlobal = false) {
@@ -270,7 +378,41 @@ class FileManager {
     if (winSearch && winSearch.value !== query) winSearch.value = query;
     if (syncGlobal && globalSearch && globalSearch.value !== query) globalSearch.value = query;
     if (searchClear) searchClear.style.display = this.currentSearchQuery ? 'flex' : 'none';
+
+    clearTimeout(this._searchDebounce);
+    if (!this.currentSearchQuery) {
+      this._remoteSearchResults = null;
+      this.render();
+      return;
+    }
+
+    // Immediate local cache filter while debouncing live Google Drive search
     this.render();
+
+    if (this.currentSearchQuery.length >= 2) {
+      this._searchDebounce = setTimeout(async () => {
+        const targetProviders = this.currentProviderFilter === 'all'
+          ? storageEngine.getProviders().filter(p => p.status === 'connected')
+          : storageEngine.getProviders().filter(p => p.id === this.currentProviderFilter && p.status === 'connected');
+
+        if (!targetProviders.length) return;
+        const collected = [];
+        for (const p of targetProviders) {
+          const token = storageEngine.getValidToken(p.id);
+          if (!token) continue;
+          try {
+            const hits = await cloudIntegrator.searchGDriveFiles(token, this.currentSearchQuery, p.id);
+            collected.push(...hits);
+          } catch (err) {
+            this._handleCloudError(err, p.id);
+          }
+        }
+        if (this.currentSearchQuery) {
+          this._remoteSearchResults = collected;
+          this.render();
+        }
+      }, 300);
+    }
   }
 
   /* ── Keyboard Shortcuts ──────────────────────────────── */
@@ -318,13 +460,19 @@ class FileManager {
       } else if (e.key === 'Enter' && this.selectedFileIds.size === 1) {
         e.preventDefault();
         const fileId = Array.from(this.selectedFileIds)[0];
-        const file = storageEngine.getFiles().find(f => f.id === fileId);
+        const file = this._findAnyFile(fileId);
         if (file) {
           if (file.type === 'folder') this.navigateToFolder(file);
           else this.openPreviewModal(file);
         }
       }
     });
+  }
+
+  _findAnyFile(fileId) {
+    return storageEngine.getFiles().find(f => f.id === fileId)
+      || (this._remoteSearchResults || []).find(f => f.id === fileId)
+      || null;
   }
 
   /* ── Navigation & Path Management ────────────────────── */
@@ -369,6 +517,7 @@ class FileManager {
   navigateToFolder(folderFile) {
     if (this.currentSearchQuery) {
       this.currentSearchQuery = '';
+      this._remoteSearchResults = null;
       const winSearch = document.getElementById('win-search-input');
       const globalSearch = document.getElementById('global-search-input');
       const searchClear = document.getElementById('win-search-clear');
@@ -400,7 +549,7 @@ class FileManager {
     if (!container) return;
 
     const parts = this.currentPath.split('/').filter(Boolean);
-    let html = `<button type="button" class="win-breadcrumb-item ${this.currentPath === '/' ? 'active' : ''}" data-path="/"><i class="ph ph-desktop" aria-hidden="true"></i> This PC</button>`;
+    let html = `<button type="button" class="win-breadcrumb-item ${this.currentPath === '/' ? 'active' : ''}" data-path="/"><i class="ph ph-cloud" aria-hidden="true"></i> All Drives</button>`;
 
     let accumulatedPath = '/';
     parts.forEach((part, index) => {
@@ -425,6 +574,15 @@ class FileManager {
   getFilteredAndSortedFiles() {
     let files = storageEngine.getFiles();
 
+    if (this.currentSearchQuery && Array.isArray(this._remoteSearchResults)) {
+      const merged = new Map();
+      files.forEach(f => merged.set(f.id, f));
+      this._remoteSearchResults.forEach(f => {
+        if (!merged.has(f.id)) merged.set(f.id, f);
+      });
+      files = Array.from(merged.values());
+    }
+
     if (this.currentProviderFilter !== 'all') {
       files = files.filter(f => f.providerId === this.currentProviderFilter);
     }
@@ -432,18 +590,13 @@ class FileManager {
     if (this.currentTypeFilter !== 'all') {
       if (this.currentTypeFilter === 'starred') {
         files = files.filter(f => f.starred);
-      } else if (this.currentTypeFilter === 'encrypted') {
-        files = files.filter(f => f.encrypted);
       } else {
         files = files.filter(f => f.type === this.currentTypeFilter);
       }
     }
 
     if (this.currentSearchQuery) {
-      files = files.filter(f =>
-        (f.name || '').toLowerCase().includes(this.currentSearchQuery) ||
-        (f.tags && f.tags.some(t => String(t).toLowerCase().includes(this.currentSearchQuery)))
-      );
+      files = files.filter(f => (f.name || '').toLowerCase().includes(this.currentSearchQuery));
     }
 
     if (!this.currentSearchQuery && this.currentTypeFilter === 'all') {
@@ -493,9 +646,7 @@ class FileManager {
       this.selectedFileIds.add(fileId);
     }
 
-    const files = storageEngine.getFiles();
-    this.activeContextMenuFile = files.find(f => f.id === fileId) || null;
-
+    this.activeContextMenuFile = this._findAnyFile(fileId);
     this.updateActionRibbonState();
     this.updateStatusBar();
     this.highlightSelectedElements();
@@ -505,14 +656,6 @@ class FileManager {
     const files = this.getFilteredAndSortedFiles();
     this.selectedFileIds.clear();
     files.forEach(f => this.selectedFileIds.add(f.id));
-    this.updateActionRibbonState();
-    this.updateStatusBar();
-    this.highlightSelectedElements();
-  }
-
-  clearSelection() {
-    this.selectedFileIds.clear();
-    this.activeContextMenuFile = null;
     this.updateActionRibbonState();
     this.updateStatusBar();
     this.highlightSelectedElements();
@@ -576,7 +719,7 @@ class FileManager {
         totalGB += parseFloat(p.totalStorageGB) || 0;
         usedGB += parseFloat(p.usedStorageGB) || 0;
       });
-      storageEl.innerHTML = `<i class="ph ph-hard-drive" aria-hidden="true"></i> ${usedGB.toFixed(2)} GB used / ${totalGB.toFixed(1)} GB total (Demo)`;
+      storageEl.innerHTML = `<i class="ph ph-hard-drive" aria-hidden="true"></i> ${usedGB.toFixed(2)} GB used / ${totalGB.toFixed(1)} GB total`;
     }
   }
 
@@ -586,45 +729,59 @@ class FileManager {
     if (this.selectedFileIds.size === 0) return;
     this.clipboard = { action: 'cut', fileIds: Array.from(this.selectedFileIds) };
     this.updateActionRibbonState();
-    if (typeof app !== 'undefined') app.showToast(`Cut ${this.selectedFileIds.size} item(s)`);
+    app?.showToast(`Cut ${this.selectedFileIds.size} item(s). Open a destination folder and click Paste.`);
   }
 
   copySelected() {
     if (this.selectedFileIds.size === 0) return;
     this.clipboard = { action: 'copy', fileIds: Array.from(this.selectedFileIds) };
     this.updateActionRibbonState();
-    if (typeof app !== 'undefined') app.showToast(`Copied ${this.selectedFileIds.size} item(s)`);
+    app?.showToast(`Copied ${this.selectedFileIds.size} item(s). Open a destination folder or provider and click Paste.`);
   }
 
   async pasteClipboard() {
     if (!this.clipboard || !this.clipboard.fileIds?.length) return;
+    const destProviderId = this._getTargetProviderId();
+    if (!destProviderId) {
+      app?.showToast('Connect a cloud account first.', 'warning');
+      return;
+    }
 
-    if (this.clipboard.action === 'cut') {
-      storageEngine.moveFiles(this.clipboard.fileIds, this.currentPath);
-      if (typeof app !== 'undefined') app.showToast(`Moved ${this.clipboard.fileIds.length} item(s) to ${this.currentPath}`);
-      this.clipboard = null;
-    } else {
-      const files = storageEngine.getFiles();
-      for (const id of this.clipboard.fileIds) {
-        const original = files.find(f => f.id === id);
-        if (original) {
-          const blob = await storageEngine.getFileBlob(original.id);
-          const clone = {
-            ...original,
-            id: 'file_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
-            name: `Copy of ${original.name}`,
-            path: this.currentPath,
-            lastModified: new Date().toISOString()
-          };
-          storageEngine.addFile(clone, blob);
+    const destParentDriveId = this._getCurrentParentDriveId(destProviderId);
+
+    for (const id of this.clipboard.fileIds) {
+      const original = this._findAnyFile(id);
+      if (!original) continue;
+
+      if (original.providerId === destProviderId && this.clipboard.action === 'cut') {
+        const token = this._requireValidToken(destProviderId);
+        if (!token) return;
+        try {
+          await cloudIntegrator.moveGDriveFile(token, original.driveId, original.parentDriveId, destParentDriveId);
+          storageEngine.updateFile(original.id, { path: this.currentPath, parentDriveId: destParentDriveId });
+          app?.showToast(`Moved "${original.name}" to ${this.currentPath}`, 'success');
+        } catch (err) {
+          this._handleCloudError(err, destProviderId);
         }
-      }
-      if (typeof app !== 'undefined') {
-        app.populateTransferSelects();
-        app.showToast(`Pasted ${this.clipboard.fileIds.length} item(s)`);
+      } else {
+        if (original.type === 'folder') {
+          app?.showToast('Folder copy across locations is not supported; select files instead.', 'warning');
+          continue;
+        }
+        if (this.clipboard.action === 'cut') {
+          const ok = confirm(`Move "${original.name}" to ${this.getProviderLabel(destProviderId)}? It will be deleted from the source only after the copy succeeds.`);
+          if (!ok) continue;
+        }
+        await transferEngine.startTransfer(
+          original,
+          original.providerId,
+          destProviderId,
+          this.clipboard.action === 'cut' ? 'move' : 'copy'
+        );
       }
     }
 
+    if (this.clipboard.action === 'cut') this.clipboard = null;
     this.render();
     this.updateActionRibbonState();
   }
@@ -632,7 +789,7 @@ class FileManager {
   renameSelectedPrompt() {
     if (this.selectedFileIds.size !== 1) return;
     const fileId = Array.from(this.selectedFileIds)[0];
-    const file = storageEngine.getFiles().find(f => f.id === fileId);
+    const file = this._findAnyFile(fileId);
     if (!file) return;
 
     this._renameTargetId = fileId;
@@ -650,26 +807,65 @@ class FileManager {
     }
   }
 
-  deleteSelected() {
+  async deleteSelected() {
     if (this.selectedFileIds.size === 0) return;
-    const count = this.selectedFileIds.size;
-    if (confirm(`Delete ${count} selected item${count === 1 ? '' : 's'}?`)) {
-      this.selectedFileIds.forEach(id => storageEngine.deleteFile(id));
-      this.selectedFileIds.clear();
-      this.activeContextMenuFile = null;
-      this.updateActionRibbonState();
-      this.render();
-      if (typeof app !== 'undefined') {
-        app.updateHeaderStorageStats();
-        app.populateTransferSelects();
-        ChartEngine.renderFileTypeBreakdown('file-type-breakdown-chart', storageEngine.getFiles());
-        app.showToast(`Deleted ${count} item(s)`);
+    const ids = Array.from(this.selectedFileIds);
+    const first = this._findAnyFile(ids[0]);
+    const label = ids.length === 1 && first ? `"${first.name}"` : `${ids.length} selected items`;
+
+    if (!confirm(`Delete ${label} permanently from Google Drive?`)) return;
+
+    let deletedCount = 0;
+    const touchedProviders = new Set();
+
+    for (const id of ids) {
+      const file = this._findAnyFile(id);
+      if (!file) continue;
+      const token = this._requireValidToken(file.providerId);
+      if (!token) continue;
+      try {
+        await cloudIntegrator.deleteGDriveFile(token, file.driveId);
+        storageEngine.deleteFile(id);
+        this.selectedFileIds.delete(id);
+        touchedProviders.add(file.providerId);
+        deletedCount++;
+      } catch (err) {
+        this._handleCloudError(err, file.providerId);
       }
+    }
+
+    this.activeContextMenuFile = null;
+    this.updateActionRibbonState();
+    this.render();
+
+    if (deletedCount > 0 && typeof app !== 'undefined') {
+      for (const pid of touchedProviders) {
+        await app.refreshProviderQuota(pid);
+      }
+      app.renderProviders();
+      app.updateHeaderStorageStats();
+      app.populateTransferSelects();
+      ChartEngine.renderStorageDonutChart('storage-donut-chart', storageEngine.getProviders());
+      ChartEngine.renderFileTypeBreakdown('file-type-breakdown-chart', storageEngine.getFiles());
+      app.showToast(`Deleted ${deletedCount} item(s) from Google Drive.`, 'success');
     }
   }
 
-  toggleStarSelected() {
-    this.selectedFileIds.forEach(id => storageEngine.toggleStarFile(id));
+  async toggleStarSelected() {
+    const ids = Array.from(this.selectedFileIds);
+    for (const id of ids) {
+      const file = this._findAnyFile(id);
+      if (!file) continue;
+      const token = this._requireValidToken(file.providerId);
+      if (!token) continue;
+      try {
+        const nextStarred = !file.starred;
+        await cloudIntegrator.setGDriveStarred(token, file.driveId, nextStarred);
+        storageEngine.updateFile(id, { starred: nextStarred });
+      } catch (err) {
+        this._handleCloudError(err, file.providerId);
+      }
+    }
     this.render();
   }
 
@@ -687,7 +883,7 @@ class FileManager {
   }
 
   openPropertiesModal(file = null) {
-    const targetFile = file || this.activeContextMenuFile || (this.selectedFileIds.size ? storageEngine.getFiles().find(f => f.id === Array.from(this.selectedFileIds)[0]) : null);
+    const targetFile = file || this.activeContextMenuFile || (this.selectedFileIds.size ? this._findAnyFile(Array.from(this.selectedFileIds)[0]) : null);
     if (!targetFile) return;
 
     this.activeContextMenuFile = targetFile;
@@ -696,15 +892,15 @@ class FileManager {
     setText('prop-title-name', `${targetFile.name} Properties`);
     const nameInput = document.getElementById('prop-input-name');
     if (nameInput) nameInput.value = targetFile.name;
-    setText('prop-file-type', targetFile.type === 'folder' ? 'File Folder' : `${(targetFile.type || 'file').toUpperCase()} File (${targetFile.name.split('.').pop() || ''})`);
+    setText('prop-file-type', targetFile.type === 'folder' ? 'File Folder' : `${(targetFile.type || 'file').toUpperCase()} File`);
     setText('prop-file-location', targetFile.path || '/');
-    setText('prop-file-size', `${this.formatBytes(targetFile.sizeBytes)} (${(targetFile.sizeBytes || 0).toLocaleString()} bytes)`);
+    setText('prop-file-size', targetFile.type === 'folder' ? '-' : `${this.formatBytes(targetFile.sizeBytes)} (${(targetFile.sizeBytes || 0).toLocaleString()} bytes)`);
     setText('prop-file-provider', this.getProviderLabel(targetFile.providerId));
     setText('prop-cloud-provider', this.getProviderLabel(targetFile.providerId));
     setText('prop-file-created', new Date(targetFile.lastModified || Date.now()).toLocaleString());
     setText('prop-file-modified', new Date(targetFile.lastModified || Date.now()).toLocaleString());
     setText('prop-cloud-starred', targetFile.starred ? 'Yes' : 'No');
-    setText('prop-detail-id', targetFile.id);
+    setText('prop-detail-id', targetFile.driveId || targetFile.id);
     setText('prop-detail-mime', targetFile.mimeType || 'application/octet-stream');
 
     const bigIcon = document.getElementById('prop-big-icon');
@@ -724,16 +920,43 @@ class FileManager {
     const container = document.getElementById('files-container');
     if (!container) return;
 
-    const files = this.getFilteredAndSortedFiles();
+    if (this._isBusy) {
+      container.className = 'win-files-container';
+      container.innerHTML = `
+        <div class="state-box state-box--loading">
+          <div class="state-spinner" aria-hidden="true"></div>
+          <p class="state-box-title">Syncing Google Drive...</p>
+          <p class="state-box-text">Fetching your real files and folders.</p>
+        </div>
+      `;
+      return;
+    }
+
     const providers = storageEngine.getProviders();
+    if (providers.length === 0) {
+      container.className = 'win-files-container';
+      container.innerHTML = `
+        <div class="state-box">
+          <i class="ph ph-cloud-slash" aria-hidden="true"></i>
+          <p class="state-box-title">No cloud accounts connected</p>
+          <p class="state-box-text">Connect Google Drive to view, upload, search, share, and manage your real files.</p>
+          <button type="button" class="btn btn-primary" onclick="app.openAddProviderModal()">
+            <i class="ph ph-plug" aria-hidden="true"></i> Connect Google Drive
+          </button>
+        </div>
+      `;
+      return;
+    }
+
+    const files = this.getFilteredAndSortedFiles();
 
     if (files.length === 0) {
       const emptyTitle = this.currentSearchQuery
         ? 'No matching files found'
-        : (this.currentTypeFilter === 'starred' ? 'No starred files yet' : 'This folder is empty');
+        : (this.currentTypeFilter === 'starred' ? 'No starred files' : 'This folder is empty');
       const emptySub = this.currentSearchQuery
-        ? 'Try a different search term or clear your filter.'
-        : 'Drag and drop files here, create a folder, or connect a demo account.';
+        ? 'Try a different search query or clear the filter.'
+        : 'Upload a file or create a new folder in Google Drive.';
       container.className = 'win-files-container';
       container.innerHTML = `
         <div class="state-box">
@@ -792,17 +1015,11 @@ class FileManager {
     const providerIcon = this.getProviderIcon(file.providerId);
     const safeName = escapeHtml(file.name);
     const safeId = escapeHtml(file.id);
-    const safeProviderName = escapeHtml(provider ? provider.name : 'Local Demo');
-    const safePreviewUrl = sanitizeUrl(file.previewUrl);
+    const safeProviderName = escapeHtml(provider ? provider.name : 'Google Drive');
 
-    let previewContent = '';
-    if (isFolder) {
-      previewContent = `<i class="ph ph-folder-fill" style="color: var(--status-warning); font-size: 3rem;" aria-hidden="true"></i>`;
-    } else if (safePreviewUrl && file.type === 'image') {
-      previewContent = `<img src="${escapeHtml(safePreviewUrl)}" alt="${safeName}" loading="lazy" />`;
-    } else {
-      previewContent = `<i class="${this.getTypeIcon(file.type)}" style="color: ${this.getTypeColor(file.type)}; font-size: 2.5rem;" aria-hidden="true"></i>`;
-    }
+    const previewContent = isFolder
+      ? `<i class="ph ph-folder-fill" style="color: var(--status-warning); font-size: 3rem;" aria-hidden="true"></i>`
+      : `<i class="${this.getTypeIcon(file.type)}" style="color: ${this.getTypeColor(file.type)}; font-size: 2.5rem;" aria-hidden="true"></i>`;
 
     return `
       <div class="win-file-item ${isSelected ? 'selected' : ''}" data-file-id="${safeId}" draggable="true" tabindex="0" role="button" aria-label="${safeName}">
@@ -815,7 +1032,7 @@ class FileManager {
           <div class="win-file-name" title="${safeName}">${safeName}</div>
           <div class="win-file-subtext">
             <span>${isFolder ? 'Folder' : this.formatBytes(file.sizeBytes)}</span>
-            <span>${file.starred ? '★ Starred' : ''}</span>
+            <span>${file.starred ? '★' : ''}</span>
           </div>
         </div>
       </div>
@@ -829,7 +1046,7 @@ class FileManager {
     const safeName = escapeHtml(file.name);
     const safeId = escapeHtml(file.id);
     const safeType = escapeHtml(isFolder ? 'File Folder' : (file.type || 'file'));
-    const safeProviderName = escapeHtml(provider ? provider.name : 'Local Browser Storage');
+    const safeProviderName = escapeHtml(provider ? provider.name : 'Google Drive');
     const typeIcon = isFolder
       ? '<i class="ph ph-folder-fill" style="color: var(--status-warning); font-size: 1.1rem;" aria-hidden="true"></i>'
       : `<i class="${this.getTypeIcon(file.type)}" style="color: ${this.getTypeColor(file.type)};" aria-hidden="true"></i>`;
@@ -856,7 +1073,7 @@ class FileManager {
     const provider = providers.find(p => p.id === file.providerId);
     const safeName = escapeHtml(file.name);
     const safeId = escapeHtml(file.id);
-    const safeProviderName = escapeHtml(provider ? provider.name : 'Local Demo');
+    const safeProviderName = escapeHtml(provider ? provider.name : 'Google Drive');
     const typeIcon = isFolder
       ? '<i class="ph ph-folder-fill win-tile-icon" style="color: var(--status-warning);" aria-hidden="true"></i>'
       : `<i class="${this.getTypeIcon(file.type)} win-tile-icon" style="color: ${this.getTypeColor(file.type)};" aria-hidden="true"></i>`;
@@ -880,7 +1097,7 @@ class FileManager {
     const items = document.querySelectorAll('.win-file-item, .win-files-table tbody tr, .win-tile-item');
     items.forEach(el => {
       const fileId = el.dataset.fileId;
-      const file = storageEngine.getFiles().find(f => f.id === fileId);
+      const file = this._findAnyFile(fileId);
       if (!file) return;
 
       el.addEventListener('click', (e) => {
@@ -901,11 +1118,8 @@ class FileManager {
 
       el.addEventListener('dblclick', (e) => {
         e.preventDefault();
-        if (file.type === 'folder') {
-          this.navigateToFolder(file);
-        } else {
-          this.openPreviewModal(file);
-        }
+        if (file.type === 'folder') this.navigateToFolder(file);
+        else this.openPreviewModal(file);
       });
 
       el.addEventListener('contextmenu', (e) => {
@@ -926,15 +1140,23 @@ class FileManager {
           el.style.outline = '2px dashed var(--accent)';
         });
         el.addEventListener('dragleave', () => { el.style.outline = ''; });
-        el.addEventListener('drop', (e) => {
+        el.addEventListener('drop', async (e) => {
           e.preventDefault();
           el.style.outline = '';
           const draggedId = e.dataTransfer.getData('text/plain');
-          if (draggedId && draggedId !== fileId) {
-            const targetPath = `${this.currentPath === '/' ? '' : this.currentPath}${file.name}/`;
-            storageEngine.moveFiles([draggedId], targetPath);
-            if (typeof app !== 'undefined') app.showToast(`Moved to ${file.name}`);
+          const draggedFile = this._findAnyFile(draggedId);
+          if (!draggedFile || draggedId === fileId || draggedFile.providerId !== file.providerId) return;
+
+          const token = this._requireValidToken(file.providerId);
+          if (!token) return;
+          try {
+            const targetPath = `${this.currentPath === '/' ? '/' : this.currentPath}${file.name}/`;
+            await cloudIntegrator.moveGDriveFile(token, draggedFile.driveId, draggedFile.parentDriveId, file.driveId);
+            storageEngine.updateFile(draggedId, { path: targetPath, parentDriveId: file.driveId });
+            app?.showToast(`Moved "${draggedFile.name}" into "${file.name}"`, 'success');
             this.render();
+          } catch (err) {
+            this._handleCloudError(err, file.providerId);
           }
         });
       }
@@ -1006,57 +1228,69 @@ class FileManager {
     const safeName = escapeHtml(file.name);
     const metaLine = `${this.formatBytes(file.sizeBytes)} • ${new Date(file.lastModified || Date.now()).toLocaleDateString()} • ${escapeHtml(this.getProviderLabel(file.providerId))}`;
 
-    // Show loading state while checking IndexedDB blob
     body.innerHTML = `
       <div class="state-box state-box--loading">
         <div class="state-spinner" aria-hidden="true"></div>
-        <p class="state-box-text">Loading preview...</p>
+        <p class="state-box-text">Loading preview from Google Drive...</p>
       </div>
     `;
     modal.classList.add('active');
 
-    const blob = await storageEngine.getFileBlob(file.id);
-    let mediaUrl = sanitizeUrl(file.previewUrl);
-    if (blob && (file.type === 'image' || file.type === 'video' || file.type === 'audio')) {
-      mediaUrl = URL.createObjectURL(blob);
+    const token = this._requireValidToken(file.providerId);
+    if (!token) {
+      body.innerHTML = `
+        <div class="state-box state-box--error">
+          <i class="ph ph-warning-circle" aria-hidden="true"></i>
+          <p class="state-box-title">Login expired</p>
+          <p class="state-box-text">Reconnect your Google Drive account to preview this file.</p>
+        </div>
+      `;
+      return;
     }
 
-    if (file.type === 'image' && mediaUrl) {
-      body.innerHTML = `
-        <div style="font-size: 0.8rem; color: var(--text-muted);">${metaLine}</div>
-        <div class="media-preview-container">
-          <img src="${escapeHtml(mediaUrl)}" alt="${safeName}" style="max-width: 100%; max-height: 55vh; object-fit: contain;" />
-        </div>
-      `;
-    } else if (file.type === 'video' && mediaUrl) {
-      body.innerHTML = `
-        <div style="font-size: 0.8rem; color: var(--text-muted);">${metaLine}</div>
-        <div class="media-preview-container">
-          <video controls style="max-width: 100%; max-height: 55vh;">
-            <source src="${escapeHtml(mediaUrl)}" type="${escapeHtml(file.mimeType || 'video/mp4')}">
-            Your browser does not support HTML video.
-          </video>
-        </div>
-      `;
-    } else if (file.type === 'code' || (blob && file.mimeType?.startsWith('text/'))) {
-      let textPreview = `// Demo Preview: ${file.name}\n// Provider: ${this.getProviderLabel(file.providerId)}`;
-      if (blob) {
-        try {
-          const raw = await blob.text();
-          textPreview = raw.slice(0, 4000);
-        } catch (e) {}
-      }
-      body.innerHTML = `
-        <div style="font-size: 0.8rem; color: var(--text-muted);">${metaLine}</div>
-        <pre class="code-preview"><code>${escapeHtml(textPreview)}</code></pre>
-      `;
-    } else {
+    const canFetchPreview = (file.type === 'image' || file.type === 'code' || (file.mimeType || '').startsWith('text/')) && (file.sizeBytes || 0) <= 15 * 1024 * 1024;
+    if (!canFetchPreview) {
+      const safeWebLink = sanitizeUrl(file.webViewLink);
       body.innerHTML = `
         <div style="font-size: 0.8rem; color: var(--text-muted);">${metaLine}</div>
         <div class="state-box">
           <i class="${this.getTypeIcon(file.type)}" aria-hidden="true"></i>
           <p class="state-box-title">${safeName}</p>
-          <p class="state-box-text">${blob ? 'Stored locally in browser IndexedDB. Use Download to save a copy.' : 'Demo sample file placeholder (no binary file attached).'}</p>
+          <p class="state-box-text">Use Download to save this file, or open it directly in Google Drive.</p>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
+            <button type="button" class="btn btn-primary" onclick="app.downloadFile('${escapeHtml(file.id)}')">
+              <i class="ph ph-download-simple" aria-hidden="true"></i> Download
+            </button>
+            ${safeWebLink ? `<a class="btn btn-secondary" href="${escapeHtml(safeWebLink)}" target="_blank" rel="noopener noreferrer">Open in Drive</a>` : ''}
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    try {
+      const { blob } = await cloudIntegrator.downloadGDriveFile(token, file);
+      if (file.type === 'image') {
+        const objUrl = URL.createObjectURL(blob);
+        body.innerHTML = `
+          <div style="font-size: 0.8rem; color: var(--text-muted);">${metaLine}</div>
+          <div class="media-preview-container">
+            <img src="${escapeHtml(objUrl)}" alt="${safeName}" style="max-width: 100%; max-height: 55vh; object-fit: contain;" />
+          </div>
+        `;
+      } else {
+        const text = (await blob.text()).slice(0, 8000);
+        body.innerHTML = `
+          <div style="font-size: 0.8rem; color: var(--text-muted);">${metaLine}</div>
+          <pre class="code-preview"><code>${escapeHtml(text)}</code></pre>
+        `;
+      }
+    } catch (err) {
+      body.innerHTML = `
+        <div class="state-box state-box--error">
+          <i class="ph ph-warning-circle" aria-hidden="true"></i>
+          <p class="state-box-title">Preview unavailable</p>
+          <p class="state-box-text">${escapeHtml(err.message || 'Could not load file from Google Drive.')}</p>
         </div>
       `;
     }
@@ -1066,39 +1300,43 @@ class FileManager {
 
   async handleFileUpload(filesList) {
     if (!filesList || !filesList.length) return;
-    const providers = storageEngine.getProviders();
-    const providerId = this.currentProviderFilter !== 'all' ? this.currentProviderFilter : (providers.length ? providers[0].id : 'local_disk');
-
-    for (const f of Array.from(filesList)) {
-      let type = 'document';
-      if (f.type.startsWith('image/')) type = 'image';
-      else if (f.type.startsWith('video/')) type = 'video';
-      else if (f.type.startsWith('audio/')) type = 'audio';
-      else if (f.name.match(/\.(js|html|py|css|json|ts|md|txt)$/i)) type = 'code';
-
-      const fileObj = {
-        id: 'upload_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
-        name: f.name,
-        type: type,
-        mimeType: f.type || 'application/octet-stream',
-        sizeBytes: f.size,
-        providerId: providerId,
-        path: this.currentPath,
-        starred: false,
-        encrypted: false,
-        lastModified: new Date().toISOString(),
-        tags: ['Uploaded', type],
-        previewUrl: null
-      };
-
-      storageEngine.addFile(fileObj, f);
+    const providerId = this._getTargetProviderId();
+    if (!providerId) {
+      app?.showToast('Connect a Google Drive account first.', 'warning');
+      app?.openAddProviderModal();
+      return;
     }
 
-    if (typeof app !== 'undefined') {
+    const token = this._requireValidToken(providerId);
+    if (!token) return;
+
+    const parentDriveId = this._getCurrentParentDriveId(providerId);
+    let uploadedCount = 0;
+
+    for (const f of Array.from(filesList)) {
+      try {
+        app?.showToast(`Uploading "${f.name}" (0%)...`);
+        const created = await cloudIntegrator.uploadGDriveFile(token, f, parentDriveId, providerId, (loaded, total) => {
+          if (total > 0 && loaded === total) {
+            app?.showToast(`Finishing upload for "${f.name}"...`);
+          }
+        });
+        created.path = this.currentPath;
+        storageEngine.addFile(created);
+        uploadedCount++;
+      } catch (err) {
+        this._handleCloudError(err, providerId);
+      }
+    }
+
+    if (uploadedCount > 0 && typeof app !== 'undefined') {
+      await app.refreshProviderQuota(providerId);
+      app.renderProviders();
       app.updateHeaderStorageStats();
       app.populateTransferSelects();
+      ChartEngine.renderStorageDonutChart('storage-donut-chart', storageEngine.getProviders());
       ChartEngine.renderFileTypeBreakdown('file-type-breakdown-chart', storageEngine.getFiles());
-      app.showToast(`Uploaded ${filesList.length} file(s) to ${this.currentPath}`, 'success');
+      app.showToast(`Uploaded ${uploadedCount} file(s) to Google Drive.`, 'success');
     }
     this.render();
   }
@@ -1106,9 +1344,9 @@ class FileManager {
   /* ── Utilities ────────────────────────────────────────── */
 
   formatBytes(bytes) {
-    if (!bytes || bytes === 0) return '0 KB';
+    if (!bytes || bytes === 0) return '0 B';
     const k = 1024;
-    const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   }
@@ -1137,16 +1375,15 @@ class FileManager {
   }
 
   getProviderIcon(providerId) {
-    if (providerId?.includes('gdrive')) return '<i class="ph ph-google-logo"></i>';
-    if (providerId?.includes('onedrive')) return '<i class="ph ph-windows-logo"></i>';
-    if (providerId?.includes('dropbox')) return '<i class="ph ph-dropbox-logo"></i>';
-    if (providerId?.includes('aws')) return '<i class="ph ph-amazon-logo"></i>';
-    return '<i class="ph ph-hard-drive"></i>';
+    const p = storageEngine.getProvider(providerId);
+    if (p?.type === 'dropbox') return '<i class="ph ph-dropbox-logo"></i>';
+    if (p?.type === 'onedrive') return '<i class="ph ph-windows-logo"></i>';
+    return '<i class="ph ph-google-logo"></i>';
   }
 
   getProviderLabel(providerId) {
-    const p = storageEngine.getProviders().find(item => item.id === providerId);
-    return p ? p.name : 'Local Browser Storage (Demo)';
+    const p = storageEngine.getProvider(providerId);
+    return p ? p.name : 'Google Drive';
   }
 }
 
